@@ -97,21 +97,15 @@ fn compute_palette(bytes: &[u8]) -> AppResult<Palette> {
     ranked.sort_by(|a, b| b.0.cmp(&a.0));
 
     let dominant = ranked[0].1;
-    // Prefer a secondary/accent that's visually distinct from the dominant
-    // color rather than just the next-largest (near-identical) bucket.
-    let distinct = ranked
-        .iter()
-        .skip(1)
-        .find(|(_, c)| color_distance(dominant, *c) > 40.0)
-        .map(|(_, c)| *c);
-    let secondary = distinct.unwrap_or_else(|| shift(dominant, 24));
-    let accent = ranked
-        .iter()
-        .skip(1)
-        .filter(|(_, c)| color_distance(dominant, *c) > 40.0)
-        .max_by(|a, b| saturation(a.1).total_cmp(&saturation(b.1)))
-        .map(|(_, c)| *c)
-        .unwrap_or_else(|| shift(dominant, 48));
+    // Accent/secondary are *derived from the dominant color itself* (same
+    // hue, adjusted saturation/lightness) rather than picked from some
+    // other bucket in the image — hunting for "the most saturated distant
+    // color" used to occasionally grab an unrelated fleck of the artwork,
+    // which read as a basically random accent color unrelated to what
+    // anyone would call "the dominant color of this cover".
+    let (h, s, l) = rgb_to_hsl(dominant);
+    let accent = hsl_to_rgb(h, s.max(0.35).min(1.0), l.clamp(0.35, 0.65));
+    let secondary = hsl_to_rgb(h, s * 0.6, (l * 0.7).clamp(0.1, 0.85));
 
     Ok(Palette {
         dominant: to_hex(dominant),
@@ -125,27 +119,64 @@ fn to_hex((r, g, b): (u8, u8, u8)) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-fn shift((r, g, b): (u8, u8, u8), amount: i16) -> (u8, u8, u8) {
-    let clamp = |v: u8| (v as i16 + amount).clamp(0, 255) as u8;
-    (clamp(r), clamp(g), clamp(b))
-}
-
-fn color_distance((r1, g1, b1): (u8, u8, u8), (r2, g2, b2): (u8, u8, u8)) -> f64 {
-    let dr = r1 as f64 - r2 as f64;
-    let dg = g1 as f64 - g2 as f64;
-    let db = b1 as f64 - b2 as f64;
-    (dr * dr + dg * dg + db * db).sqrt()
-}
-
-fn saturation((r, g, b): (u8, u8, u8)) -> f64 {
-    let (r, g, b) = (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
+fn rgb_to_hsl((r, g, b): (u8, u8, u8)) -> (f64, f64, f64) {
+    let r = r as f64 / 255.0;
+    let g = g as f64 / 255.0;
+    let b = b as f64 / 255.0;
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
-    if max == 0.0 {
-        0.0
-    } else {
-        (max - min) / max
+    let l = (max + min) / 2.0;
+
+    if (max - min).abs() < f64::EPSILON {
+        return (0.0, 0.0, l);
     }
+
+    let d = max - min;
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let h = if max == r {
+        ((g - b) / d + if g < b { 6.0 } else { 0.0 }) / 6.0
+    } else if max == g {
+        ((b - r) / d + 2.0) / 6.0
+    } else {
+        ((r - g) / d + 4.0) / 6.0
+    };
+    (h, s, l)
+}
+
+fn hsl_to_rgb(h: f64, s: f64, l: f64) -> (u8, u8, u8) {
+    if s.abs() < f64::EPSILON {
+        let v = (l * 255.0).round().clamp(0.0, 255.0) as u8;
+        return (v, v, v);
+    }
+
+    fn hue_to_rgb(p: f64, q: f64, mut t: f64) -> f64 {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            return p + (q - p) * 6.0 * t;
+        }
+        if t < 1.0 / 2.0 {
+            return q;
+        }
+        if t < 2.0 / 3.0 {
+            return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+        }
+        p
+    }
+
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let to_u8 = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+
+    (
+        to_u8(hue_to_rgb(p, q, h + 1.0 / 3.0)),
+        to_u8(hue_to_rgb(p, q, h)),
+        to_u8(hue_to_rgb(p, q, h - 1.0 / 3.0)),
+    )
 }
 
 /// WCAG relative luminance, used to decide whether light or dark text reads
@@ -160,4 +191,49 @@ fn relative_luminance((r, g, b): (u8, u8, u8)) -> f64 {
         }
     };
     0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approx_eq((r1, g1, b1): (u8, u8, u8), (r2, g2, b2): (u8, u8, u8), tolerance: i16) {
+        assert!((r1 as i16 - r2 as i16).abs() <= tolerance, "r: {r1} vs {r2}");
+        assert!((g1 as i16 - g2 as i16).abs() <= tolerance, "g: {g1} vs {g2}");
+        assert!((b1 as i16 - b2 as i16).abs() <= tolerance, "b: {b1} vs {b2}");
+    }
+
+    #[test]
+    fn rgb_to_hsl_to_rgb_round_trips() {
+        for color in [(220, 40, 40), (30, 200, 90), (10, 60, 220), (255, 255, 255), (0, 0, 0), (128, 128, 128)] {
+            let (h, s, l) = rgb_to_hsl(color);
+            let back = hsl_to_rgb(h, s, l);
+            approx_eq(color, back, 2);
+        }
+    }
+
+    #[test]
+    fn accent_derived_from_dominant_keeps_the_same_hue() {
+        // A saturated, mid-lightness dominant color should map to an accent
+        // with the same hue (same color family), not an unrelated color.
+        let dominant = (180, 60, 60); // a saturated red
+        let (h_dom, _, _) = rgb_to_hsl(dominant);
+        let (h_sat, s, l) = rgb_to_hsl(dominant);
+        let accent = hsl_to_rgb(h_sat, s.max(0.35).min(1.0), l.clamp(0.35, 0.65));
+        let (h_accent, _, _) = rgb_to_hsl(accent);
+        assert!((h_dom - h_accent).abs() < 0.01, "accent hue should match dominant hue");
+    }
+
+    #[test]
+    fn grayscale_dominant_has_zero_saturation() {
+        let (_, s, l) = rgb_to_hsl((128, 128, 128));
+        assert_eq!(s, 0.0);
+        assert!((l - 0.5019607843137255).abs() < 0.001);
+    }
+
+    #[test]
+    fn undecodable_image_bytes_return_an_error() {
+        let result = compute_palette(b"not a real image");
+        assert!(result.is_err());
+    }
 }

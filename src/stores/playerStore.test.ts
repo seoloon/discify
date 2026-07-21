@@ -205,7 +205,34 @@ describe("playerStore", () => {
 
     // raw.is_playing is still true, and the optimistic override was cleared on failure.
     expect(playerStore.isPlaying).toBe(true);
-    expect(playerStore.errorMessage).toBe("no active device");
+    expect(playerStore.controlError).toBe("no active device");
+  });
+
+  it("keeps the control error visible across a background poll tick (doesn't auto-clear)", async () => {
+    playerServiceMock.pause.mockRejectedValue(new Error("no active device"));
+    const playerStore = await freshStore();
+    await playerStore.init();
+    emit({ type: "playing", state: playingState({ is_playing: true }) });
+    await playerStore.togglePlayPause();
+    expect(playerStore.controlError).toBe("no active device");
+
+    // a routine poll tick arrives in the background — must not wipe the error
+    emit({ type: "playing", state: playingState({ is_playing: true }) });
+
+    expect(playerStore.controlError).toBe("no active device");
+  });
+
+  it("clears the control error on explicit dismissal", async () => {
+    playerServiceMock.pause.mockRejectedValue(new Error("no active device"));
+    const playerStore = await freshStore();
+    await playerStore.init();
+    emit({ type: "playing", state: playingState({ is_playing: true }) });
+    await playerStore.togglePlayPause();
+    expect(playerStore.controlError).toBe("no active device");
+
+    playerStore.dismissControlError();
+
+    expect(playerStore.controlError).toBeNull();
   });
 
   it("clears the optimistic override once authoritative data arrives", async () => {

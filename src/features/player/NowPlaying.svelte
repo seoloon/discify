@@ -1,6 +1,5 @@
 <script lang="ts">
   import { playerStore } from "../../stores/playerStore.svelte";
-  import { windowStore } from "../../stores/windowStore.svelte";
   import { appearanceStore } from "../../stores/appearanceStore.svelte";
   import { formatDuration } from "./format";
   import { marqueeClip } from "./marquee";
@@ -11,7 +10,6 @@
   let duration = $derived(track?.duration_ms ?? 0);
   let progress = $derived(playerStore.progressMs);
   let progressPercent = $derived(duration > 0 ? Math.min(100, (progress / duration) * 100) : 0);
-  let dragRegion = $derived(windowStore.locked ? undefined : "");
   let layout = $derived(appearanceStore.layout);
   let appearance = $derived(appearanceStore.settings);
   let coverShape = $derived(appearance.cover_shape);
@@ -39,15 +37,15 @@
       {/if}
     </div>
   {/if}
-  <div class="info" data-tauri-drag-region={dragRegion}>
+  <div class="info">
     <div class="clip title" use:marqueeClip>
-      <span data-tauri-drag-region={dragRegion}>{track?.name ?? ""}</span>
+      <span>{track?.name ?? ""}</span>
     </div>
     <div class="clip artist" use:marqueeClip>
-      <span data-tauri-drag-region={dragRegion}>{artistNames}</span>
+      <span>{artistNames}</span>
     </div>
     {#if layout.showAlbum}
-      <p class="album" data-tauri-drag-region={dragRegion}>{track?.album.name ?? ""}</p>
+      <p class="album">{track?.album.name ?? ""}</p>
     {/if}
     <div class="progress-track">
       <div class="progress-fill" style={`width: ${progressPercent}%`}></div>

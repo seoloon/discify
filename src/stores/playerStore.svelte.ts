@@ -10,6 +10,11 @@ function createPlayerStore() {
   let raw = $state<PlaybackState | null>(null);
   let status = $state<PlayerStatus>("loading");
   let errorMessage = $state<string | null>(null);
+  // Separate from errorMessage (connection/poll-level) so the background
+  // poller — which runs every few seconds regardless of user action —
+  // doesn't wipe a control failure before the user has had a chance to
+  // read or copy it. Cleared only by a new action or explicit dismissal.
+  let controlError = $state<string | null>(null);
   let interpolatedProgressMs = $state(0);
   // Local override applied immediately on user action, cleared as soon as
   // authoritative data arrives (success) or the action fails (rollback).
@@ -19,7 +24,6 @@ function createPlayerStore() {
   let syncedAtMs = 0;
   let tickHandle: ReturnType<typeof setInterval> | null = null;
   let unlisten: (() => void) | null = null;
-  let errorClearTimer: ReturnType<typeof setTimeout> | undefined;
 
   function stopTicking() {
     if (tickHandle !== null) {
@@ -82,16 +86,19 @@ function createPlayerStore() {
 
   function dispose() {
     stopTicking();
-    clearTimeout(errorClearTimer);
     unlisten?.();
     unlisten = null;
+  }
+
+  function dismissControlError() {
+    controlError = null;
   }
 
   async function runAction(action: () => Promise<void>) {
     pendingAction = true;
     try {
       await action();
-      errorMessage = null;
+      controlError = null;
       // Don't wait for the next scheduled poll (up to a few seconds away)
       // to confirm the change — refetch immediately so the UI reflects
       // reality right away instead of feeling laggy/unresponsive.
@@ -103,11 +110,7 @@ function createPlayerStore() {
       }
     } catch (e) {
       optimisticIsPlaying = null;
-      errorMessage = e instanceof Error ? e.message : String(e);
-      clearTimeout(errorClearTimer);
-      errorClearTimer = setTimeout(() => {
-        errorMessage = null;
-      }, 5000);
+      controlError = e instanceof Error ? e.message : String(e);
     } finally {
       pendingAction = false;
     }
@@ -167,6 +170,9 @@ function createPlayerStore() {
     get errorMessage() {
       return errorMessage;
     },
+    get controlError() {
+      return controlError;
+    },
     get progressMs() {
       return interpolatedProgressMs;
     },
@@ -178,6 +184,7 @@ function createPlayerStore() {
     },
     init,
     dispose,
+    dismissControlError,
     togglePlayPause,
     skipNext,
     skipPrevious,

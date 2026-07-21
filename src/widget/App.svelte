@@ -12,9 +12,15 @@
   let rootEl: HTMLElement;
 
   // Dragging the widget is done entirely through this HTML attribute
-  // (no title bar exists since the window is undecorated) — omitting it
-  // while locked is what makes "verrouillé" actually prevent moving it.
-  let dragRegion = $derived(windowStore.locked ? undefined : "");
+  // (no title bar exists since the window is undecorated). Tauri's drag
+  // detection only triggers when the *exact* clicked element carries the
+  // attribute unless the value is "deep", in which case the whole subtree
+  // is draggable except clickable elements (buttons, inputs), which still
+  // correctly block it. A bare/self value here was the bug: dragging only
+  // ever worked from thin gaps between children, never from the body.
+  // Omitting the attribute entirely while locked is what makes
+  // "verrouillé" actually prevent moving it.
+  let dragRegion = $derived(windowStore.locked ? undefined : "deep");
   let appearance = $derived(appearanceStore.settings);
   let layout = $derived(appearanceStore.layout);
   let albumArtUrl = $derived(playerStore.raw?.item?.album.images[0]?.url ?? null);
@@ -48,11 +54,31 @@
     windowStore.dispose();
     appearanceStore.dispose();
   });
+
+  let copiedError = $state(false);
+
+  async function copyAndDismissError() {
+    if (!playerStore.controlError) return;
+    try {
+      await navigator.clipboard.writeText(playerStore.controlError);
+      copiedError = true;
+    } catch {
+      // clipboard access can fail silently in some webview contexts; the
+      // text is still visible on screen either way
+    }
+    setTimeout(() => {
+      copiedError = false;
+      playerStore.dismissControlError();
+    }, 900);
+  }
 </script>
 
 <main bind:this={rootEl} class="widget" data-tauri-drag-region={dragRegion}>
-  {#if playerStore.errorMessage}
-    <div class="error-banner" role="alert">{playerStore.errorMessage}</div>
+  {#if playerStore.controlError}
+    <button class="error-banner" onclick={copyAndDismissError} title="Cliquer pour copier, puis fermer">
+      <span class="error-text">{playerStore.controlError}</span>
+      <span class="error-action">{copiedError ? "Copié ✓" : "Copier ✕"}</span>
+    </button>
   {/if}
 
   {#if playerStore.status === "playing" || playerStore.status === "paused"}
@@ -61,11 +87,11 @@
       <PlayerControls />
     {/if}
   {:else if playerStore.status === "idle"}
-    <p class="hint" data-tauri-drag-region={dragRegion}>Aucune lecture en cours sur Spotify.</p>
+    <p class="hint">Aucune lecture en cours sur Spotify.</p>
   {:else if playerStore.status === "error"}
-    <p class="hint error" data-tauri-drag-region={dragRegion}>{playerStore.errorMessage}</p>
+    <p class="hint error">{playerStore.errorMessage}</p>
   {:else}
-    <p class="hint" data-tauri-drag-region={dragRegion}>En attente de connexion Spotify…</p>
+    <p class="hint">En attente de connexion Spotify…</p>
   {/if}
 </main>
 
@@ -110,14 +136,35 @@
     top: 4px;
     left: 8px;
     right: 8px;
-    background: rgba(226, 33, 52, 0.92);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(226, 33, 52, 0.94);
     color: #fff;
-    font-size: 0.7rem;
-    padding: 4px 8px;
+    font: inherit;
+    font-size: 0.68rem;
+    padding: 4px 6px 4px 8px;
+    border: none;
     border-radius: 6px;
     z-index: 5;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .error-text {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .error-action {
+    flex-shrink: 0;
+    opacity: 0.85;
+    font-size: 0.62rem;
+    background: rgba(255, 255, 255, 0.18);
+    padding: 1px 5px;
+    border-radius: 4px;
   }
 </style>
