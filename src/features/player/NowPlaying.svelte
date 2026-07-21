@@ -31,7 +31,7 @@
       style={`--art-size: ${layout.artSize}px`}
     >
       {#if albumArt}
-        <img src={albumArt} alt="" />
+        <img src={albumArt} alt="" draggable="false" />
       {:else}
         <div class="art-placeholder"></div>
       {/if}
@@ -143,6 +143,13 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    /* Images are natively draggable in Chromium/WebView2 by default, and
+       that native drag-out gesture wins the mousedown race against
+       Tauri's own drag handling — this is what produced the small
+       "ghost" preview that looked cropped/stuck instead of moving the
+       actual window. draggable="false" on the element handles most
+       cases; -webkit-user-drag is the CSS-level belt-and-suspenders. */
+    -webkit-user-drag: none;
   }
 
   .art-placeholder {

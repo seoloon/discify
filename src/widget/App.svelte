@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { playerStore } from "../stores/playerStore.svelte";
   import { windowStore } from "../stores/windowStore.svelte";
   import { appearanceStore } from "../stores/appearanceStore.svelte";
@@ -11,16 +13,58 @@
 
   let rootEl: HTMLElement;
 
-  // Dragging the widget is done entirely through this HTML attribute
-  // (no title bar exists since the window is undecorated). Tauri's drag
-  // detection only triggers when the *exact* clicked element carries the
-  // attribute unless the value is "deep", in which case the whole subtree
-  // is draggable except clickable elements (buttons, inputs), which still
-  // correctly block it. A bare/self value here was the bug: dragging only
-  // ever worked from thin gaps between children, never from the body.
-  // Omitting the attribute entirely while locked is what makes
-  // "verrouillé" actually prevent moving it.
-  let dragRegion = $derived(windowStore.locked ? undefined : "deep");
+  // Dragging is implemented entirely ourselves (pointer capture + explicit
+  // setPosition calls) instead of relying on Tauri's built-in
+  // data-tauri-drag-region/start_dragging, which invokes the OS's native
+  // title-bar-drag modal loop — that path never actually moved the window
+  // in testing (even after fixing a missing permission for it), and gives
+  // no visibility into why. This version is fully under our control: no
+  // native modal loop, no attribute-detection edge cases, just mouse delta
+  // -> window position, scaled for DPI.
+  let dragState: { startScreenX: number; startScreenY: number; startWinX: number; startWinY: number } | null = null;
+
+  function isInteractive(el: EventTarget | null): boolean {
+    if (!(el instanceof HTMLElement)) return false;
+    return el.closest("button, input, a, select, textarea, [role='button']") !== null;
+  }
+
+  async function handlePointerDown(e: PointerEvent) {
+    if (windowStore.locked) return;
+    if (e.button !== 0) return;
+    if (isInteractive(e.target)) return;
+
+    const win = getCurrentWindow();
+    const pos = await win.outerPosition();
+    const scale = window.devicePixelRatio || 1;
+    dragState = {
+      startScreenX: e.screenX * scale,
+      startScreenY: e.screenY * scale,
+      startWinX: pos.x,
+      startWinY: pos.y,
+    };
+    rootEl.setPointerCapture(e.pointerId);
+  }
+
+  function handlePointerMove(e: PointerEvent) {
+    if (!dragState) return;
+    const scale = window.devicePixelRatio || 1;
+    const dx = e.screenX * scale - dragState.startScreenX;
+    const dy = e.screenY * scale - dragState.startScreenY;
+    void getCurrentWindow().setPosition(
+      new PhysicalPosition(Math.round(dragState.startWinX + dx), Math.round(dragState.startWinY + dy)),
+    );
+  }
+
+  function handlePointerUp(e: PointerEvent) {
+    if (!dragState) return;
+    dragState = null;
+    try {
+      rootEl.releasePointerCapture(e.pointerId);
+    } catch {
+      // capture may already be released (e.g. pointercancel fired first)
+    }
+  }
+
   let appearance = $derived(appearanceStore.settings);
   let layout = $derived(appearanceStore.layout);
   let albumArtUrl = $derived(playerStore.raw?.item?.album.images[0]?.url ?? null);
@@ -73,7 +117,15 @@
   }
 </script>
 
-<main bind:this={rootEl} class="widget" data-tauri-drag-region={dragRegion}>
+<main
+  bind:this={rootEl}
+  class="widget"
+  class:locked={windowStore.locked}
+  onpointerdown={handlePointerDown}
+  onpointermove={handlePointerMove}
+  onpointerup={handlePointerUp}
+  onpointercancel={handlePointerUp}
+>
   {#if playerStore.controlError}
     <button class="error-banner" onclick={copyAndDismissError} title="Cliquer pour copier, puis fermer">
       <span class="error-text">{playerStore.controlError}</span>
@@ -117,6 +169,16 @@
     user-select: none;
     transition: background-color 0.3s ease;
     overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .widget:active {
+    cursor: grabbing;
+  }
+
+  .widget.locked {
+    cursor: default;
   }
 
   .hint {

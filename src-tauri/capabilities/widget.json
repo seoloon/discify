@@ -4,6 +4,9 @@
   "description": "Minimal permissions for the always-on-top now-playing widget window",
   "windows": ["widget"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-outer-position",
+    "core:window:allow-set-position"
   ]
 }
