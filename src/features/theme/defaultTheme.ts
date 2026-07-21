@@ -1,0 +1,58 @@
+import type { ThemeConfig } from "../../types/theme";
+
+export const defaultTheme: ThemeConfig = {
+  colors: {
+    background: "#141418",
+    textPrimary: "#ffffff",
+    textSecondary: "#b3b3b3",
+    accent: "#1db954",
+    dynamicColors: false,
+  },
+  layout: {
+    shape: "rounded",
+    orientation: "horizontal",
+    artPosition: "left",
+    artSize: 48,
+    borderRadius: 12,
+    scale: 1,
+  },
+  surface: {
+    opacity: 0.75,
+    blur: 0,
+    saturation: 100,
+    contrast: 100,
+    shadow: false,
+    borderWidth: 0,
+    borderColor: "#ffffff",
+    glow: false,
+    gradient: false,
+  },
+  typography: {
+    fontFamily: "system-ui, sans-serif",
+    titleSize: 0.85,
+    artistSize: 0.75,
+    spacing: 4,
+  },
+  effects: {
+    animationSpeed: 1,
+    intensity: 0.6,
+    pulseOnPlay: false,
+    vinylMode: false,
+    marquee: true,
+    albumGlow: false,
+    progressGlow: false,
+  },
+  visibility: {
+    albumArt: true,
+    title: true,
+    artist: true,
+    album: false,
+    progressBar: true,
+    times: true,
+    controls: true,
+    shuffle: true,
+    repeat: true,
+    volume: true,
+    device: false,
+  },
+};

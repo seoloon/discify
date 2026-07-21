@@ -20,6 +20,8 @@ pub struct Settings {
     pub spotify_client_id: Option<String>,
     #[serde(default)]
     pub window: WindowSettings,
+    #[serde(default)]
+    pub presets: PresetsState,
 }
 
 fn current_version() -> u32 {
@@ -32,6 +34,32 @@ impl Default for Settings {
             schema_version: CURRENT_SCHEMA_VERSION,
             spotify_client_id: None,
             window: WindowSettings::default(),
+            presets: PresetsState::default(),
+        }
+    }
+}
+
+/// Rust only owns persistence and light structural validation for presets —
+/// the actual theme schema (colors, layout, effects, ...) is defined and
+/// interpreted entirely in the frontend, so it's stored here as opaque JSON
+/// rather than duplicated as a second typed schema in Rust.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresetsState {
+    #[serde(default = "default_active_preset")]
+    pub active_preset_id: String,
+    #[serde(default)]
+    pub custom_presets: Vec<serde_json::Value>,
+}
+
+fn default_active_preset() -> String {
+    "minimal".to_string()
+}
+
+impl Default for PresetsState {
+    fn default() -> Self {
+        Self {
+            active_preset_id: default_active_preset(),
+            custom_presets: Vec::new(),
         }
     }
 }

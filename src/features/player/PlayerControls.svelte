@@ -1,9 +1,12 @@
 <script lang="ts">
   import { playerStore } from "../../stores/playerStore.svelte";
+  import { presetStore } from "../../stores/presetStore.svelte";
+  import DeviceSelector from "../devices/DeviceSelector.svelte";
 
   let shuffleOn = $derived(playerStore.raw?.shuffle_state ?? false);
   let repeatMode = $derived(playerStore.raw?.repeat_state ?? "off");
   let volume = $derived(playerStore.raw?.device.volume_percent ?? 100);
+  let visibility = $derived(presetStore.activeTheme.visibility);
 
   function handleVolumeInput(e: Event) {
     const value = Number((e.target as HTMLInputElement).value);
@@ -12,15 +15,17 @@
 </script>
 
 <div class="controls">
-  <button
-    class="icon-btn"
-    class:active={shuffleOn}
-    onclick={() => playerStore.toggleShuffle()}
-    title="Aléatoire"
-    aria-label="Activer ou désactiver la lecture aléatoire"
-  >
-    🔀
-  </button>
+  {#if visibility.shuffle}
+    <button
+      class="icon-btn"
+      class:active={shuffleOn}
+      onclick={() => playerStore.toggleShuffle()}
+      title="Aléatoire"
+      aria-label="Activer ou désactiver la lecture aléatoire"
+    >
+      🔀
+    </button>
+  {/if}
   <button
     class="icon-btn"
     onclick={() => playerStore.skipPrevious()}
@@ -46,24 +51,31 @@
   >
     ⏭
   </button>
-  <button
-    class="icon-btn"
-    class:active={repeatMode !== "off"}
-    onclick={() => playerStore.cycleRepeat()}
-    title={`Répétition : ${repeatMode}`}
-    aria-label="Changer le mode de répétition"
-  >
-    {repeatMode === "track" ? "🔂" : "🔁"}
-  </button>
-  <input
-    class="volume"
-    type="range"
-    min="0"
-    max="100"
-    value={volume}
-    oninput={handleVolumeInput}
-    aria-label="Volume"
-  />
+  {#if visibility.repeat}
+    <button
+      class="icon-btn"
+      class:active={repeatMode !== "off"}
+      onclick={() => playerStore.cycleRepeat()}
+      title={`Répétition : ${repeatMode}`}
+      aria-label="Changer le mode de répétition"
+    >
+      {repeatMode === "track" ? "🔂" : "🔁"}
+    </button>
+  {/if}
+  {#if visibility.volume}
+    <input
+      class="volume"
+      type="range"
+      min="0"
+      max="100"
+      value={volume}
+      oninput={handleVolumeInput}
+      aria-label="Volume"
+    />
+  {/if}
+  {#if visibility.device}
+    <DeviceSelector />
+  {/if}
 </div>
 
 <style>
@@ -84,11 +96,19 @@
     border-radius: 4px;
     opacity: 0.75;
     line-height: 1;
+    transition: transform 0.15s ease;
   }
 
   .icon-btn:hover {
     opacity: 1;
     background: rgba(255, 255, 255, 0.08);
+    transform: scale(1.08);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon-btn:hover {
+      transform: none;
+    }
   }
 
   .icon-btn:disabled {
@@ -102,13 +122,13 @@
   }
 
   .icon-btn.active {
-    color: #1db954;
+    color: var(--discify-accent, #1db954);
     opacity: 1;
   }
 
   .volume {
     width: 60px;
     margin-left: auto;
-    accent-color: #1db954;
+    accent-color: var(--discify-accent, #1db954);
   }
 </style>

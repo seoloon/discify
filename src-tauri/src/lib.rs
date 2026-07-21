@@ -1,5 +1,6 @@
 mod commands;
 mod errors;
+mod palette;
 mod spotify;
 mod storage;
 mod window;
@@ -65,6 +66,12 @@ pub fn run() {
             commands::set_widget_locked,
             commands::set_widget_click_through,
             commands::set_widget_resizable,
+            commands::get_album_palette,
+            commands::get_presets_state,
+            commands::set_active_preset,
+            commands::save_custom_preset,
+            commands::delete_custom_preset,
+            commands::import_preset,
         ])
         .setup(|app| {
             let widget_visible = WidgetVisibility::new(true);

@@ -1,13 +1,16 @@
 <script lang="ts">
   import AuthPanel from "../features/auth/AuthPanel.svelte";
   import WindowBehaviorPanel from "../features/widget/WindowBehaviorPanel.svelte";
+  import PresetsPanel from "../features/presets/PresetsPanel.svelte";
+  import ThemeEditor from "../features/theme/ThemeEditor.svelte";
 </script>
 
 <main class="settings">
   <h1>Discify — Paramètres</h1>
   <AuthPanel />
   <WindowBehaviorPanel />
-  <p class="todo">Presets et thèmes arrivent en phase 6.</p>
+  <PresetsPanel />
+  <ThemeEditor />
 </main>
 
 <style>
@@ -29,10 +32,5 @@
   h1 {
     font-size: 1.3rem;
     margin: 0;
-  }
-
-  .todo {
-    font-size: 0.85rem;
-    opacity: 0.5;
   }
 </style>

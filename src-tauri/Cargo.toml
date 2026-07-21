@@ -33,4 +33,5 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 thiserror = "2"
 open = "5"
 url = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 

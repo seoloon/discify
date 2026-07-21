@@ -1,11 +1,16 @@
-use tauri::{AppHandle, Manager};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::errors::{AppError, AppResult};
+use crate::palette::{self, Palette};
 use crate::spotify::auth;
 use crate::spotify::client;
 use crate::spotify::models::{Device, PlaybackState};
+use crate::storage::presets;
 use crate::storage::settings::{self, WindowSettings};
 use crate::window::widget;
+
+pub const PRESETS_CHANGED_EVENT: &str = "presets://changed";
 
 const WIDGET_LABEL: &str = "widget";
 
@@ -144,4 +149,62 @@ pub fn set_widget_click_through(app: AppHandle, enabled: bool) -> AppResult<()> 
 pub fn set_widget_resizable(app: AppHandle, enabled: bool) -> AppResult<()> {
     let window = require_widget_window(&app)?;
     widget::set_resizable(&app, &window, enabled)
+}
+
+#[tauri::command]
+pub async fn get_album_palette(image_url: String) -> AppResult<Palette> {
+    palette::extract(&image_url).await
+}
+
+#[derive(Serialize, Clone)]
+pub struct PresetsState {
+    pub active_preset_id: String,
+    pub custom_presets: Vec<serde_json::Value>,
+}
+
+fn presets_snapshot(app: &AppHandle) -> AppResult<PresetsState> {
+    Ok(PresetsState {
+        active_preset_id: presets::get_active_id(app)?,
+        custom_presets: presets::list_custom(app)?,
+    })
+}
+
+fn emit_presets_changed(app: &AppHandle) {
+    if let Ok(snapshot) = presets_snapshot(app) {
+        let _ = app.emit(PRESETS_CHANGED_EVENT, snapshot);
+    }
+}
+
+#[tauri::command]
+pub fn get_presets_state(app: AppHandle) -> AppResult<PresetsState> {
+    presets_snapshot(&app)
+}
+
+#[tauri::command]
+pub fn set_active_preset(app: AppHandle, preset_id: String) -> AppResult<()> {
+    presets::set_active_id(&app, preset_id)?;
+    emit_presets_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn save_custom_preset(app: AppHandle, preset: serde_json::Value) -> AppResult<()> {
+    presets::upsert(&app, preset)?;
+    emit_presets_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_custom_preset(app: AppHandle, preset_id: String) -> AppResult<()> {
+    presets::delete(&app, &preset_id)?;
+    emit_presets_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn import_preset(app: AppHandle, json: String) -> AppResult<serde_json::Value> {
+    let preset = presets::parse_import(&json)?;
+    presets::upsert(&app, preset.clone())?;
+    emit_presets_changed(&app);
+    Ok(preset)
 }

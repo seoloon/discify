@@ -3,11 +3,13 @@
 Widget Spotify desktop flottant, personnalisable, construit avec Tauri v2 +
 Rust + Svelte/TypeScript.
 
-**Statut : Phase 3 (authentification) terminée.** La connexion Spotify
-fonctionne (OAuth PKCE) mais l'affichage du morceau en cours n'est pas
-encore implémenté — voir `docs/superpowers/specs/` pour la spec complète et
-la feuille de route par phases. Ce README sera complété (instructions de
-build par OS, checklist de publication) à la phase de stabilisation.
+**Statut : Phase 6 (personnalisation) terminée.** Connexion Spotify, lecture
+en cours avec contrôles, overlay déplaçable/verrouillable, et un moteur de
+thème complet (10 presets, personnalisation en direct, couleurs dynamiques
+extraites de la pochette, effets) sont en place — voir
+`docs/superpowers/specs/` pour la spec complète et la feuille de route par
+phases. Restent : tests automatisés, durcissement sécurité/perf, et la
+documentation de build multiplateforme (phase 7).
 
 Pour connecter votre compte Spotify, suivez d'abord
 [docs/SPOTIFY_SETUP.md](docs/SPOTIFY_SETUP.md).
