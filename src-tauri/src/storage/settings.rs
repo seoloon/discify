@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -108,12 +108,21 @@ fn settings_path(app: &AppHandle) -> AppResult<PathBuf> {
 }
 
 pub fn load(app: &AppHandle) -> AppResult<Settings> {
-    let path = settings_path(app)?;
+    load_from_path(&settings_path(app)?)
+}
+
+pub fn save(app: &AppHandle, settings: &Settings) -> AppResult<()> {
+    save_to_path(&settings_path(app)?, settings)
+}
+
+/// Pure file-based load, kept separate from `load()` so it can be unit
+/// tested against real temp files without a running Tauri app.
+fn load_from_path(path: &Path) -> AppResult<Settings> {
     if !path.exists() {
         return Ok(Settings::default());
     }
 
-    let raw = fs::read_to_string(&path)?;
+    let raw = fs::read_to_string(path)?;
     // Defensive against a stray UTF-8 BOM (e.g. a file re-saved by an editor
     // that adds one) — serde_json otherwise rejects it as invalid JSON.
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
@@ -125,14 +134,13 @@ pub fn load(app: &AppHandle) -> AppResult<Settings> {
             // app from starting — fall back to defaults, but preserve the
             // broken file for troubleshooting instead of silently losing it.
             eprintln!("settings.json illisible ({e}), retour aux valeurs par défaut");
-            let _ = fs::rename(&path, path.with_extension("json.invalid"));
+            let _ = fs::rename(path, path.with_extension("json.invalid"));
             Ok(Settings::default())
         }
     }
 }
 
-pub fn save(app: &AppHandle, settings: &Settings) -> AppResult<()> {
-    let path = settings_path(app)?;
+fn save_to_path(path: &Path, settings: &Settings) -> AppResult<()> {
     let raw = serde_json::to_string_pretty(settings)?;
     fs::write(path, raw)?;
     Ok(())
@@ -143,4 +151,82 @@ pub fn save(app: &AppHandle, settings: &Settings) -> AppResult<()> {
 /// invent the migration entry point from scratch.
 fn migrate(settings: Settings) -> Settings {
     settings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("discify-settings-test-{}-{name}", std::process::id()));
+        p
+    }
+
+    #[test]
+    fn missing_file_returns_defaults() {
+        let path = temp_path("missing.json");
+        let _ = fs::remove_file(&path);
+        let settings = load_from_path(&path).unwrap();
+        assert_eq!(settings.spotify_client_id, None);
+        assert_eq!(settings.presets.active_preset_id, "minimal");
+        assert!(settings.window.resizable);
+    }
+
+    #[test]
+    fn save_then_load_round_trips() {
+        let path = temp_path("roundtrip.json");
+        let mut settings = Settings::default();
+        settings.spotify_client_id = Some("abc123".into());
+        settings.window.locked = true;
+        settings.presets.active_preset_id = "neon".into();
+
+        save_to_path(&path, &settings).unwrap();
+        let loaded = load_from_path(&path).unwrap();
+
+        assert_eq!(loaded.spotify_client_id, Some("abc123".into()));
+        assert!(loaded.window.locked);
+        assert_eq!(loaded.presets.active_preset_id, "neon");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn corrupted_json_falls_back_to_defaults_and_preserves_the_file() {
+        let path = temp_path("corrupt.json");
+        fs::write(&path, "{ this is not valid json").unwrap();
+
+        let settings = load_from_path(&path).unwrap();
+        assert_eq!(settings.spotify_client_id, None);
+
+        let invalid_path = path.with_extension("json.invalid");
+        assert!(invalid_path.exists(), "corrupted file should be preserved, not deleted");
+        let _ = fs::remove_file(&invalid_path);
+    }
+
+    #[test]
+    fn bom_prefixed_json_still_parses() {
+        let path = temp_path("bom.json");
+        let mut content = String::from('\u{feff}');
+        content.push_str(&serde_json::to_string(&Settings::default()).unwrap());
+        fs::write(&path, content).unwrap();
+
+        let settings = load_from_path(&path);
+        assert!(settings.is_ok());
+        let _ = fs::remove_file(&path);
+    }
+
+    /// Simulates a settings.json written by an earlier phase (before
+    /// `window`/`presets` existed) to make sure old files still load with
+    /// sane defaults instead of failing.
+    #[test]
+    fn legacy_settings_without_newer_fields_load_with_defaults() {
+        let path = temp_path("legacy.json");
+        fs::write(&path, r#"{"schema_version":1,"spotify_client_id":"legacy-id"}"#).unwrap();
+
+        let settings = load_from_path(&path).unwrap();
+        assert_eq!(settings.spotify_client_id, Some("legacy-id".into()));
+        assert!(settings.window.resizable);
+        assert_eq!(settings.presets.active_preset_id, "minimal");
+        let _ = fs::remove_file(&path);
+    }
 }

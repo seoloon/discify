@@ -94,3 +94,64 @@ pub fn parse_import(raw: &str) -> AppResult<Value> {
     validate_shape(&value)?;
     Ok(value)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn valid_shape_passes() {
+        let preset = json!({"id": "abc", "name": "Test", "theme": {}});
+        assert!(validate_shape(&preset).is_ok());
+    }
+
+    #[test]
+    fn missing_id_is_rejected() {
+        let preset = json!({"name": "Test"});
+        assert!(validate_shape(&preset).is_err());
+    }
+
+    #[test]
+    fn empty_id_is_rejected() {
+        let preset = json!({"id": "   ", "name": "Test"});
+        assert!(validate_shape(&preset).is_err());
+    }
+
+    #[test]
+    fn missing_name_is_rejected() {
+        let preset = json!({"id": "abc"});
+        assert!(validate_shape(&preset).is_err());
+    }
+
+    #[test]
+    fn non_object_json_is_rejected() {
+        assert!(validate_shape(&json!("just a string")).is_err());
+        assert!(validate_shape(&json!(42)).is_err());
+        assert!(validate_shape(&json!([1, 2, 3])).is_err());
+    }
+
+    #[test]
+    fn oversized_import_is_rejected_before_parsing() {
+        let huge = format!(r#"{{"id":"a","name":"{}"}}"#, "x".repeat(MAX_PRESET_JSON_BYTES));
+        assert!(parse_import(&huge).is_err());
+    }
+
+    #[test]
+    fn valid_import_parses_and_validates() {
+        let json_str = "{\"id\":\"my-preset\",\"name\":\"Mine\",\"theme\":{\"colors\":{\"accent\":\"#ff0000\"}}}";
+        let result = parse_import(json_str).expect("should parse");
+        assert_eq!(result["id"], "my-preset");
+        assert_eq!(result["name"], "Mine");
+    }
+
+    #[test]
+    fn malformed_json_import_is_rejected() {
+        assert!(parse_import("{ not valid json").is_err());
+    }
+
+    #[test]
+    fn well_formed_json_missing_required_fields_is_still_rejected() {
+        assert!(parse_import(r#"{"theme": {}}"#).is_err());
+    }
+}

@@ -91,3 +91,67 @@ pub struct Image {
     pub width: Option<i32>,
     pub height: Option<i32>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_playback_state_with_a_playing_track() {
+        let json = r#"{
+            "device": {"id":"d1","is_active":true,"is_private_session":false,"is_restricted":false,"name":"My Speaker","type":"Speaker","volume_percent":80},
+            "repeat_state":"off","shuffle_state":false,"timestamp":123,"progress_ms":5000,"is_playing":true,
+            "item": {"id":"t1","name":"Song","artists":[{"name":"Artist"}],"album":{"name":"Album","images":[{"url":"http://x","width":300,"height":300}]},"duration_ms":200000,"uri":"spotify:track:t1","is_local":false},
+            "currently_playing_type":"track"
+        }"#;
+        let state: PlaybackState = serde_json::from_str(json).expect("should parse");
+        assert_eq!(state.device.device_type, "Speaker");
+        assert!(state.is_playing);
+        assert_eq!(state.item.unwrap().name, "Song");
+    }
+
+    #[test]
+    fn parses_playback_state_with_no_active_item() {
+        // Spotify returns this shape when a device is active but nothing
+        // is queued/playing.
+        let json = r#"{
+            "device": {"id":null,"is_active":false,"is_private_session":false,"is_restricted":false,"name":"","type":"Unknown","volume_percent":null},
+            "repeat_state":"off","shuffle_state":false,"timestamp":0,"progress_ms":null,"is_playing":false,
+            "item": null
+        }"#;
+        let state: PlaybackState = serde_json::from_str(json).expect("should parse");
+        assert!(state.item.is_none());
+        assert!(state.device.id.is_none());
+    }
+
+    #[test]
+    fn missing_optional_fields_fall_back_to_defaults() {
+        // currently_playing_type, is_private_session, is_restricted, is_local
+        // are all `#[serde(default)]` — a response omitting them must still parse.
+        let json = r#"{
+            "device": {"id":"d1","is_active":true,"name":"Speaker","type":"Speaker","volume_percent":50},
+            "repeat_state":"off","shuffle_state":false,"timestamp":0,"progress_ms":0,"is_playing":true,
+            "item": {"id":"t1","name":"Song","artists":[],"album":{"name":"Album","images":[]},"duration_ms":1000,"uri":"spotify:track:t1"}
+        }"#;
+        let state: PlaybackState = serde_json::from_str(json).expect("should parse");
+        assert_eq!(state.currently_playing_type, "");
+        assert!(!state.device.is_private_session);
+        assert!(!state.item.unwrap().is_local);
+    }
+
+    #[test]
+    fn parses_token_error_response() {
+        let json = r#"{"error":"invalid_grant","error_description":"Authorization code expired"}"#;
+        let err: SpotifyTokenError = serde_json::from_str(json).expect("should parse");
+        assert_eq!(err.error, "invalid_grant");
+        assert_eq!(err.error_description, "Authorization code expired");
+    }
+
+    #[test]
+    fn parses_api_error_response_for_no_active_device() {
+        let json = r#"{"error":{"status":404,"message":"NO_ACTIVE_DEVICE"}}"#;
+        let err: SpotifyApiError = serde_json::from_str(json).expect("should parse");
+        assert_eq!(err.error.status, 404);
+        assert_eq!(err.error.message, "NO_ACTIVE_DEVICE");
+    }
+}

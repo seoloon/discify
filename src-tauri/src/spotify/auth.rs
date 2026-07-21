@@ -270,3 +270,64 @@ pub async fn force_refresh(client_id: &str) -> AppResult<String> {
     let stored = store_token_response(tokens, Some(stored.refresh_token))?;
     Ok(stored.access_token)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_verifier_meets_pkce_length_and_charset_requirements() {
+        // RFC 7636: 43-128 characters, unreserved charset (here base64url,
+        // a subset of it).
+        let verifier = generate_code_verifier();
+        assert!(verifier.len() >= 43 && verifier.len() <= 128);
+        assert!(verifier
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    }
+
+    #[test]
+    fn code_verifiers_are_not_reused() {
+        let a = generate_code_verifier();
+        let b = generate_code_verifier();
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn code_challenge_is_base64url_sha256_of_the_verifier() {
+        let verifier = "example-verifier-value-1234567890";
+        let challenge = code_challenge(verifier);
+        let expected = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
+        assert_eq!(challenge, expected);
+        // and it must not contain padding or URL-unsafe characters
+        assert!(!challenge.contains('='));
+        assert!(!challenge.contains('+'));
+        assert!(!challenge.contains('/'));
+    }
+
+    #[test]
+    fn state_values_are_unique_and_unguessable_length() {
+        let a = generate_state();
+        let b = generate_state();
+        assert_ne!(a, b);
+        assert!(a.len() >= 32);
+    }
+
+    #[test]
+    fn redirect_uri_uses_the_fixed_loopback_port() {
+        assert_eq!(redirect_uri(), format!("http://127.0.0.1:{REDIRECT_PORT}/callback"));
+    }
+
+    #[test]
+    fn authorize_url_contains_required_pkce_and_scope_params() {
+        let url = build_authorize_url("my-client-id", "my-challenge", "my-state").unwrap();
+        assert!(url.starts_with(AUTHORIZE_URL));
+        assert!(url.contains("client_id=my-client-id"));
+        assert!(url.contains("response_type=code"));
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(url.contains("code_challenge=my-challenge"));
+        assert!(url.contains("state=my-state"));
+        // no client_secret should ever be part of a PKCE authorize request
+        assert!(!url.contains("client_secret"));
+    }
+}
