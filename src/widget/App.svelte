@@ -67,6 +67,10 @@
 
   let appearance = $derived(appearanceStore.settings);
   let layout = $derived(appearanceStore.layout);
+  // macOS/Shell/Discord layouts render their own full-bleed card (window
+  // chrome, terminal, status card) rather than sitting on the outer
+  // widget's padded background — give them the whole area to themselves.
+  let isChromeLayout = $derived(["macos", "shell", "discord"].includes(layout.id));
   let albumArtUrl = $derived(playerStore.raw?.item?.album.images[0]?.url ?? null);
 
   $effect(() => {
@@ -121,6 +125,7 @@
   bind:this={rootEl}
   class="widget"
   class:locked={windowStore.locked}
+  class:chrome={isChromeLayout}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
@@ -181,8 +186,15 @@
     cursor: default;
   }
 
+  .widget.chrome {
+    padding: 0;
+    background: transparent;
+  }
+
   .hint {
     margin: 0;
+    padding: 10px 14px;
+    box-sizing: border-box;
     opacity: 0.6;
     font-size: 0.85rem;
     color: var(--discify-text-secondary, inherit);
