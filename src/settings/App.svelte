@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Placeholder shell for Phase 2. Real settings UI lands in Phase 3/6.
+  import AuthPanel from "../features/auth/AuthPanel.svelte";
 </script>
 
 <main class="settings">
   <h1>Discify — Paramètres</h1>
-  <p>Cette fenêtre accueillera la connexion Spotify, les presets et les réglages du widget.</p>
+  <AuthPanel />
+  <p class="todo">Presets, thèmes et réglages du widget arrivent en phase 6.</p>
 </main>
 
 <style>
@@ -12,10 +13,24 @@
   :global(body) {
     margin: 0;
     font-family: system-ui, sans-serif;
+    color: #1a1a1a;
   }
 
   .settings {
     padding: 24px;
     max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  h1 {
+    font-size: 1.3rem;
+    margin: 0;
+  }
+
+  .todo {
+    font-size: 0.85rem;
+    opacity: 0.5;
   }
 </style>

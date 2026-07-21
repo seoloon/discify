@@ -1,3 +1,8 @@
+mod commands;
+mod errors;
+mod spotify;
+mod storage;
+
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, WindowEvent};
@@ -9,6 +14,14 @@ const SETTINGS_LABEL: &str = "settings";
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_spotify_client_id,
+            commands::set_spotify_client_id,
+            commands::get_spotify_redirect_uri,
+            commands::spotify_login,
+            commands::spotify_logout,
+            commands::spotify_is_authenticated,
+        ])
         .setup(|app| {
             let show_widget = MenuItem::with_id(app, "show_widget", "Afficher le widget", true, None::<&str>)?;
             let hide_widget = MenuItem::with_id(app, "hide_widget", "Masquer le widget", true, None::<&str>)?;
