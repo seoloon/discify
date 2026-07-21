@@ -37,6 +37,30 @@
     Autoriser le redimensionnement
   </label>
 
+  <label class="toggle-row">
+    <input
+      type="checkbox"
+      checked={windowStore.hideOnPause}
+      onchange={(e) => windowStore.setHideOnPause((e.target as HTMLInputElement).checked)}
+    />
+    Masquer automatiquement le widget en pause
+  </label>
+
+  {#if windowStore.hideOnPause}
+    <label class="delay-row">
+      Délai avant masquage
+      <input
+        type="range"
+        min="0"
+        max="300"
+        step="5"
+        value={windowStore.hideOnPauseDelaySeconds}
+        oninput={(e) => windowStore.setHideOnPauseDelay(Number((e.target as HTMLInputElement).value))}
+      />
+      <span>{windowStore.hideOnPauseDelaySeconds}s</span>
+    </label>
+  {/if}
+
   {#if windowStore.clickThrough}
     <p class="hint">
       Le widget ignore désormais les clics — utilisez le raccourci
@@ -66,18 +90,34 @@
     cursor: pointer;
   }
 
+  .delay-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.85rem;
+    margin-left: 1.5rem;
+  }
+
+  .delay-row span {
+    min-width: 2.5em;
+  }
+
   .hint {
     font-size: 0.8rem;
-    opacity: 0.7;
-    background: #f2f2f2;
+    opacity: 0.8;
+    background: #1c1c22;
     padding: 0.5rem 0.65rem;
     border-radius: 6px;
     margin: 0;
   }
 
   code {
-    background: rgba(0, 0, 0, 0.08);
+    background: rgba(255, 255, 255, 0.1);
     padding: 0.1rem 0.3rem;
     border-radius: 4px;
+  }
+
+  input[type="range"] {
+    accent-color: #1db954;
   }
 </style>

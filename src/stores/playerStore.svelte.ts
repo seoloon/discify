@@ -19,6 +19,7 @@ function createPlayerStore() {
   let syncedAtMs = 0;
   let tickHandle: ReturnType<typeof setInterval> | null = null;
   let unlisten: (() => void) | null = null;
+  let errorClearTimer: ReturnType<typeof setTimeout> | undefined;
 
   function stopTicking() {
     if (tickHandle !== null) {
@@ -81,6 +82,7 @@ function createPlayerStore() {
 
   function dispose() {
     stopTicking();
+    clearTimeout(errorClearTimer);
     unlisten?.();
     unlisten = null;
   }
@@ -89,9 +91,23 @@ function createPlayerStore() {
     pendingAction = true;
     try {
       await action();
+      errorMessage = null;
+      // Don't wait for the next scheduled poll (up to a few seconds away)
+      // to confirm the change — refetch immediately so the UI reflects
+      // reality right away instead of feeling laggy/unresponsive.
+      try {
+        const snapshot = await playerService.getState();
+        applyEvent(snapshot ? { type: "playing", state: snapshot } : { type: "idle" });
+      } catch {
+        // the background poller will pick it up on its own next tick
+      }
     } catch (e) {
       optimisticIsPlaying = null;
       errorMessage = e instanceof Error ? e.message : String(e);
+      clearTimeout(errorClearTimer);
+      errorClearTimer = setTimeout(() => {
+        errorMessage = null;
+      }, 5000);
     } finally {
       pendingAction = false;
     }

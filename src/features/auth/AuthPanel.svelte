@@ -116,7 +116,8 @@
   }
 
   .redirect-uri code {
-    background: #f2f2f2;
+    background: #1c1c22;
+    color: #f2f2f5;
     padding: 0.25rem 0.5rem;
     border-radius: 6px;
     font-size: 0.85rem;
@@ -131,9 +132,11 @@
   input {
     flex: 1;
     padding: 0.4rem 0.6rem;
-    border: 1px solid #ccc;
+    border: 1px solid #3a3a42;
     border-radius: 6px;
     font-size: 0.9rem;
+    background: #1c1c22;
+    color: #f2f2f5;
   }
 
   button {
@@ -156,8 +159,8 @@
   }
 
   button.secondary {
-    background: #eee;
-    color: #222;
+    background: #2a2a32;
+    color: #f2f2f5;
     align-self: flex-start;
   }
 

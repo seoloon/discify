@@ -1,7 +1,7 @@
 <script lang="ts">
   import { playerStore } from "../../stores/playerStore.svelte";
   import { windowStore } from "../../stores/windowStore.svelte";
-  import { presetStore } from "../../stores/presetStore.svelte";
+  import { appearanceStore } from "../../stores/appearanceStore.svelte";
   import { formatDuration } from "./format";
   import { marqueeClip } from "./marquee";
 
@@ -12,14 +12,26 @@
   let progress = $derived(playerStore.progressMs);
   let progressPercent = $derived(duration > 0 ? Math.min(100, (progress / duration) * 100) : 0);
   let dragRegion = $derived(windowStore.locked ? undefined : "");
-  let theme = $derived(presetStore.activeTheme);
-  let visibility = $derived(theme.visibility);
-  let effects = $derived(theme.effects);
+  let layout = $derived(appearanceStore.layout);
+  let appearance = $derived(appearanceStore.settings);
+  let coverShape = $derived(appearance.cover_shape);
+  let showArt = $derived(layout.showArt && coverShape !== "none");
 </script>
 
-<div class="now-playing" data-orientation={theme.layout.orientation} data-art-position={theme.layout.artPosition}>
-  {#if visibility.albumArt}
-    <div class="art" class:glow={effects.albumGlow} class:vinyl={effects.vinylMode && playerStore.status === "playing"}>
+{#if appearance.cover_blur && albumArt}
+  <div class="blur-backdrop" style={`background-image: url(${albumArt})`}></div>
+{/if}
+
+<div class="now-playing" data-orientation={layout.orientation} data-art-position={layout.artPosition}>
+  {#if showArt}
+    <div
+      class="art"
+      class:glow={appearance.cover_glow}
+      class:vinyl={coverShape === "vinyl"}
+      class:canvas={coverShape === "canvas"}
+      class:spinning={coverShape === "vinyl" && playerStore.status === "playing"}
+      style={`--art-size: ${layout.artSize}px`}
+    >
       {#if albumArt}
         <img src={albumArt} alt="" />
       {:else}
@@ -28,25 +40,19 @@
     </div>
   {/if}
   <div class="info" data-tauri-drag-region={dragRegion}>
-    {#if visibility.title}
-      <div class="clip title" class:marquee-enabled={effects.marquee} use:marqueeClip>
-        <span data-tauri-drag-region={dragRegion}>{track?.name ?? ""}</span>
-      </div>
-    {/if}
-    {#if visibility.artist}
-      <div class="clip artist" class:marquee-enabled={effects.marquee} use:marqueeClip>
-        <span data-tauri-drag-region={dragRegion}>{artistNames}</span>
-      </div>
-    {/if}
-    {#if visibility.album}
+    <div class="clip title" use:marqueeClip>
+      <span data-tauri-drag-region={dragRegion}>{track?.name ?? ""}</span>
+    </div>
+    <div class="clip artist" use:marqueeClip>
+      <span data-tauri-drag-region={dragRegion}>{artistNames}</span>
+    </div>
+    {#if layout.showAlbum}
       <p class="album" data-tauri-drag-region={dragRegion}>{track?.album.name ?? ""}</p>
     {/if}
-    {#if visibility.progressBar}
-      <div class="progress-track" class:glow={effects.progressGlow}>
-        <div class="progress-fill" style={`width: ${progressPercent}%`}></div>
-      </div>
-    {/if}
-    {#if visibility.times}
+    <div class="progress-track">
+      <div class="progress-fill" style={`width: ${progressPercent}%`}></div>
+    </div>
+    {#if layout.showTimes}
       <div class="times">
         <span>{formatDuration(progress)}</span>
         <span>{formatDuration(duration)}</span>
@@ -56,11 +62,22 @@
 </div>
 
 <style>
+  .blur-backdrop {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: blur(24px) brightness(0.6);
+    transform: scale(1.2);
+    z-index: -1;
+  }
+
   .now-playing {
     display: flex;
-    gap: var(--discify-spacing, 10px);
+    gap: 10px;
     align-items: center;
     min-width: 0;
+    position: relative;
   }
 
   .now-playing[data-orientation="vertical"] {
@@ -78,28 +95,37 @@
   }
 
   .art {
-    width: var(--discify-art-size, 48px);
-    height: var(--discify-art-size, 48px);
+    width: var(--art-size, 48px);
+    height: var(--art-size, 48px);
     flex-shrink: 0;
-    border-radius: calc(var(--discify-radius, 12px) * 0.5);
+    border-radius: 4px;
     overflow: hidden;
     transition:
-      width 0.3s ease,
-      height 0.3s ease,
-      box-shadow 0.3s ease;
+      width 0.25s ease,
+      height 0.25s ease,
+      box-shadow 0.25s ease,
+      border-radius 0.25s ease;
   }
 
-  .art.glow {
-    box-shadow: 0 0 calc(20px * var(--discify-anim-intensity, 0.6)) var(--discify-accent, #1db954);
+  .art.canvas {
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+
+  .art.vinyl {
+    border-radius: 50%;
   }
 
   .art.vinyl img {
     border-radius: 50%;
-    animation: discify-spin calc(4s * var(--discify-anim-speed, 1)) linear infinite;
+  }
+
+  .art.spinning img {
+    animation: discify-spin 4s linear infinite;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .art.vinyl img {
+    .art.spinning img {
       animation: none;
     }
   }
@@ -108,6 +134,10 @@
     to {
       transform: rotate(360deg);
     }
+  }
+
+  .art.glow {
+    box-shadow: var(--discify-cover-glow, none);
   }
 
   .art img {
@@ -147,8 +177,8 @@
     text-overflow: ellipsis;
   }
 
-  .clip.marquee-enabled:global(.is-overflowing) span {
-    animation: discify-marquee calc(6s * var(--discify-anim-speed, 1)) ease-in-out infinite;
+  .clip:global(.is-overflowing) span {
+    animation: discify-marquee 6s ease-in-out infinite;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -176,13 +206,13 @@
   }
 
   .title {
-    font-size: var(--discify-title-size, 0.85rem);
+    font-size: 0.85rem;
     font-weight: 600;
   }
 
   .artist,
   .album {
-    font-size: var(--discify-artist-size, 0.75rem);
+    font-size: 0.75rem;
     color: var(--discify-text-secondary, inherit);
     opacity: 0.85;
     margin: 0;
@@ -198,8 +228,8 @@
     margin-top: 4px;
     height: 3px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.15);
-    overflow: visible;
+    background: rgba(128, 128, 128, 0.25);
+    overflow: hidden;
   }
 
   .progress-fill {
@@ -207,10 +237,6 @@
     border-radius: 2px;
     background: var(--discify-accent, #1db954);
     transform-origin: left;
-  }
-
-  .progress-track.glow .progress-fill {
-    box-shadow: 0 0 calc(8px * var(--discify-anim-intensity, 0.6)) var(--discify-accent, #1db954);
   }
 
   .times {

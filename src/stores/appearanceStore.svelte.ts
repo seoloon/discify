@@ -1,0 +1,106 @@
+import { listen } from "@tauri-apps/api/event";
+import type { AppearanceSettings, CoverShape, PlayerLayoutId, ThemeMode } from "../types/appearance";
+import * as appearanceService from "../features/appearance/appearanceService";
+import { findLayout } from "../features/appearance/layouts";
+
+const CHANGED_EVENT = "appearance://changed";
+
+const DEFAULTS: AppearanceSettings = {
+  player_layout: "compact",
+  cover_shape: "square",
+  cover_glow: false,
+  cover_blur: false,
+  magic_colors: true,
+  theme_mode: "dark",
+  tint_color: "#1db954",
+  opacity: 0.96,
+};
+
+function createAppearanceStore() {
+  let settings = $state<AppearanceSettings>({ ...DEFAULTS });
+  let unlisten: (() => void) | null = null;
+
+  async function init() {
+    try {
+      settings = await appearanceService.getAppearance();
+    } catch {
+      // keep defaults
+    }
+    unlisten = await listen<AppearanceSettings>(CHANGED_EVENT, (e) => {
+      settings = e.payload;
+    });
+  }
+
+  function dispose() {
+    unlisten?.();
+    unlisten = null;
+  }
+
+  // Every setter updates local state immediately (so the window that made
+  // the change — usually settings — feels instant) and lets the
+  // appearance://changed event keep the *other* window in sync.
+  async function setPlayerLayout(value: PlayerLayoutId) {
+    settings = { ...settings, player_layout: value };
+    await appearanceService.setPlayerLayout(value);
+  }
+
+  async function setCoverShape(value: CoverShape) {
+    settings = { ...settings, cover_shape: value };
+    await appearanceService.setCoverShape(value);
+  }
+
+  async function setCoverGlow(value: boolean) {
+    settings = { ...settings, cover_glow: value };
+    await appearanceService.setCoverGlow(value);
+  }
+
+  async function setCoverBlur(value: boolean) {
+    settings = { ...settings, cover_blur: value };
+    await appearanceService.setCoverBlur(value);
+  }
+
+  async function setMagicColors(value: boolean) {
+    settings = { ...settings, magic_colors: value };
+    await appearanceService.setMagicColors(value);
+  }
+
+  async function setThemeMode(value: ThemeMode) {
+    settings = { ...settings, theme_mode: value };
+    await appearanceService.setThemeMode(value);
+  }
+
+  async function setTintColor(value: string) {
+    settings = { ...settings, tint_color: value };
+    await appearanceService.setTintColor(value);
+  }
+
+  let opacityDebounce: ReturnType<typeof setTimeout> | undefined;
+  async function setOpacity(value: number) {
+    settings = { ...settings, opacity: value };
+    clearTimeout(opacityDebounce);
+    opacityDebounce = setTimeout(() => {
+      void appearanceService.setOpacity(value);
+    }, 150);
+  }
+
+  return {
+    get settings() {
+      return settings;
+    },
+    get layout() {
+      return findLayout(settings.player_layout);
+    },
+    init,
+    dispose,
+    setPlayerLayout,
+    setCoverShape,
+    setCoverGlow,
+    setCoverBlur,
+    setMagicColors,
+    setThemeMode,
+    setTintColor,
+    setOpacity,
+  };
+}
+
+export const appearanceStore = createAppearanceStore();

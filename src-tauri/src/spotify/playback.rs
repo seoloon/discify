@@ -1,19 +1,19 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::spotify::auth;
 use crate::spotify::client;
 use crate::spotify::models::PlaybackState;
-use crate::storage::settings;
+use crate::storage::settings::{self, WindowSettings};
 
 /// Poll interval while a track is actively playing.
-const POLL_ACTIVE: Duration = Duration::from_secs(3);
+const POLL_ACTIVE: Duration = Duration::from_secs(2);
 /// Poll interval while paused or nothing is playing.
-const POLL_IDLE: Duration = Duration::from_secs(10);
+const POLL_IDLE: Duration = Duration::from_secs(8);
 /// Floor applied to the interval while the widget is hidden — polling
 /// continues (so tray/state stays roughly fresh) but much less often.
 const POLL_HIDDEN_FLOOR: Duration = Duration::from_secs(30);
@@ -50,11 +50,22 @@ impl WidgetVisibility {
     }
 }
 
+/// Tracks state for the "hide on pause" feature across poll ticks — how
+/// long playback has been paused, and whether *we* were the ones who hid
+/// the widget (so we know to show it back on resume, without fighting a
+/// manual hide from the tray).
+#[derive(Default)]
+struct HideOnPauseState {
+    paused_since: Option<Instant>,
+    auto_hidden: bool,
+}
+
 pub fn spawn(app: AppHandle, widget_visible: WidgetVisibility) {
     tauri::async_runtime::spawn(async move {
         let mut last_track_id: Option<String> = None;
+        let mut hide_state = HideOnPauseState::default();
         loop {
-            let interval = tick(&app, &mut last_track_id, &widget_visible).await;
+            let interval = tick(&app, &mut last_track_id, &widget_visible, &mut hide_state).await;
             tokio::time::sleep(interval).await;
         }
     });
@@ -64,10 +75,12 @@ async fn tick(
     app: &AppHandle,
     last_track_id: &mut Option<String>,
     widget_visible: &WidgetVisibility,
+    hide_state: &mut HideOnPauseState,
 ) -> Duration {
     let Ok(loaded_settings) = settings::load(app) else {
         return POLL_UNCONFIGURED;
     };
+    let window_settings = loaded_settings.window;
     let Some(client_id) = loaded_settings.spotify_client_id else {
         return POLL_UNCONFIGURED;
     };
@@ -75,18 +88,21 @@ async fn tick(
         return POLL_UNCONFIGURED;
     }
 
-    let (event, next_interval) = match client::get_playback_state(&client_id).await {
+    let (event, next_interval, is_playing) = match client::get_playback_state(&client_id).await {
         Ok(Some(state)) => {
             *last_track_id = state.item.as_ref().and_then(|t| t.id.clone());
-            let interval = if state.is_playing { POLL_ACTIVE } else { POLL_IDLE };
-            (PlayerEvent::Playing { state }, interval)
+            let playing = state.is_playing;
+            let interval = if playing { POLL_ACTIVE } else { POLL_IDLE };
+            (PlayerEvent::Playing { state }, interval, playing)
         }
         Ok(None) => {
             *last_track_id = None;
-            (PlayerEvent::Idle, POLL_IDLE)
+            (PlayerEvent::Idle, POLL_IDLE, false)
         }
-        Err(e) => (PlayerEvent::Error { message: e.to_string() }, POLL_IDLE),
+        Err(e) => (PlayerEvent::Error { message: e.to_string() }, POLL_IDLE, false),
     };
+
+    apply_hide_on_pause(app, &window_settings, is_playing, hide_state, widget_visible);
 
     let _ = app.emit(EVENT_NAME, event);
 
@@ -94,5 +110,35 @@ async fn tick(
         next_interval
     } else {
         next_interval.max(POLL_HIDDEN_FLOOR)
+    }
+}
+
+fn apply_hide_on_pause(
+    app: &AppHandle,
+    window_settings: &WindowSettings,
+    is_playing: bool,
+    hide_state: &mut HideOnPauseState,
+    widget_visible: &WidgetVisibility,
+) {
+    if is_playing || !window_settings.hide_on_pause {
+        hide_state.paused_since = None;
+        if hide_state.auto_hidden {
+            if let Some(w) = app.get_webview_window(crate::WIDGET_LABEL) {
+                let _ = w.show();
+                widget_visible.set(true);
+            }
+            hide_state.auto_hidden = false;
+        }
+        return;
+    }
+
+    let since = hide_state.paused_since.get_or_insert_with(Instant::now);
+    let delay = Duration::from_secs(window_settings.hide_on_pause_delay_seconds as u64);
+    if !hide_state.auto_hidden && since.elapsed() >= delay {
+        if let Some(w) = app.get_webview_window(crate::WIDGET_LABEL) {
+            let _ = w.hide();
+            widget_visible.set(false);
+            hide_state.auto_hidden = true;
+        }
     }
 }

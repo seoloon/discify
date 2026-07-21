@@ -1,3 +1,4 @@
+mod appearance;
 mod commands;
 mod errors;
 mod palette;
@@ -13,7 +14,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use spotify::playback::WidgetVisibility;
 use storage::settings;
 
-const WIDGET_LABEL: &str = "widget";
+pub(crate) const WIDGET_LABEL: &str = "widget";
 const SETTINGS_LABEL: &str = "settings";
 const TOGGLE_WIDGET_SHORTCUT: &str = "CmdOrCtrl+Alt+D";
 
@@ -66,12 +67,19 @@ pub fn run() {
             commands::set_widget_locked,
             commands::set_widget_click_through,
             commands::set_widget_resizable,
+            commands::set_widget_hide_on_pause,
+            commands::set_widget_hide_on_pause_delay,
+            commands::set_widget_size,
             commands::get_album_palette,
-            commands::get_presets_state,
-            commands::set_active_preset,
-            commands::save_custom_preset,
-            commands::delete_custom_preset,
-            commands::import_preset,
+            commands::get_appearance,
+            commands::set_player_layout,
+            commands::set_cover_shape,
+            commands::set_cover_glow,
+            commands::set_cover_blur,
+            commands::set_magic_colors,
+            commands::set_theme_mode,
+            commands::set_tint_color,
+            commands::set_opacity,
         ])
         .setup(|app| {
             let widget_visible = WidgetVisibility::new(true);

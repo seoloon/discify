@@ -8,6 +8,8 @@ function createWindowStore() {
   let locked = $state(false);
   let clickThrough = $state(false);
   let resizable = $state(true);
+  let hideOnPause = $state(false);
+  let hideOnPauseDelaySeconds = $state(30);
 
   let unlisten: (() => void) | null = null;
 
@@ -15,6 +17,8 @@ function createWindowStore() {
     locked = settings.locked;
     clickThrough = settings.click_through;
     resizable = settings.resizable;
+    hideOnPause = settings.hide_on_pause;
+    hideOnPauseDelaySeconds = settings.hide_on_pause_delay_seconds;
   }
 
   async function init() {
@@ -46,6 +50,20 @@ function createWindowStore() {
     await windowService.setWidgetResizable(value);
   }
 
+  async function setHideOnPause(value: boolean) {
+    hideOnPause = value;
+    await windowService.setWidgetHideOnPause(value);
+  }
+
+  let delayDebounce: ReturnType<typeof setTimeout> | undefined;
+  async function setHideOnPauseDelay(seconds: number) {
+    hideOnPauseDelaySeconds = seconds;
+    clearTimeout(delayDebounce);
+    delayDebounce = setTimeout(() => {
+      void windowService.setWidgetHideOnPauseDelay(seconds);
+    }, 300);
+  }
+
   return {
     get locked() {
       return locked;
@@ -56,11 +74,19 @@ function createWindowStore() {
     get resizable() {
       return resizable;
     },
+    get hideOnPause() {
+      return hideOnPause;
+    },
+    get hideOnPauseDelaySeconds() {
+      return hideOnPauseDelaySeconds;
+    },
     init,
     dispose,
     setLocked,
     setClickThrough,
     setResizable,
+    setHideOnPause,
+    setHideOnPauseDelay,
   };
 }
 

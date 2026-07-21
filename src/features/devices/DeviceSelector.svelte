@@ -2,6 +2,7 @@
   import { playerStore } from "../../stores/playerStore.svelte";
   import * as playerService from "../player/playerService";
   import type { Device } from "../../types/player";
+  import Icon from "../player/Icon.svelte";
 
   let open = $state(false);
   let loading = $state(false);
@@ -38,7 +39,7 @@
 
 <div class="device-selector">
   <button class="device-btn" onclick={toggleOpen} title={activeDeviceName} aria-label="Choisir un appareil Spotify">
-    🖥️
+    <Icon name="device" size={14} />
   </button>
   {#if open}
     <div class="device-menu">
@@ -70,9 +71,11 @@
     border: none;
     color: inherit;
     cursor: pointer;
-    font-size: 0.9rem;
-    padding: 2px 4px;
-    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border-radius: 6px;
     opacity: 0.75;
   }
 

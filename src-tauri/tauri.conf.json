@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "com.seoloon.discify",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run vite:dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run vite:build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -16,9 +16,9 @@
         "title": "Discify",
         "url": "index.html",
         "width": 320,
-        "height": 100,
-        "minWidth": 200,
-        "minHeight": 60,
+        "height": 96,
+        "minWidth": 180,
+        "minHeight": 40,
         "resizable": true,
         "decorations": false,
         "transparent": true,

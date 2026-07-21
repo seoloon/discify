@@ -20,7 +20,7 @@ Installer, workload "Desktop development with C++") et WebView2 (préinstallé
 sur Windows 11 et la plupart des Windows 10 à jour).
 
 ```bash
-npm run tauri build
+npm run build
 ```
 
 Produit un `.msi` et un `.exe` (NSIS) dans
@@ -31,7 +31,7 @@ Produit un `.msi` et un `.exe` (NSIS) dans
 Prérequis spécifiques : Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
-npm run tauri build
+npm run build
 ```
 
 Produit un `.app` et un `.dmg` dans `src-tauri/target/release/bundle/`.
@@ -47,7 +47,7 @@ Noms de paquets exacts selon la distribution — voir les prérequis Tauri
 officiels.
 
 ```bash
-npm run tauri build
+npm run build
 ```
 
 Produit un `.deb`, `.rpm` et/ou `.AppImage` selon la configuration de

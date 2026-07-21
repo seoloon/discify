@@ -81,3 +81,30 @@ pub fn set_resizable(app: &AppHandle, window: &WebviewWindow, enabled: bool) -> 
     emit_behavior(app, &current.window);
     Ok(())
 }
+
+pub fn set_hide_on_pause(app: &AppHandle, enabled: bool) -> AppResult<()> {
+    let mut current = settings::load(app)?;
+    current.window.hide_on_pause = enabled;
+    settings::save(app, &current)?;
+    emit_behavior(app, &current.window);
+    Ok(())
+}
+
+pub fn set_hide_on_pause_delay(app: &AppHandle, seconds: u32) -> AppResult<()> {
+    let mut current = settings::load(app)?;
+    current.window.hide_on_pause_delay_seconds = seconds.clamp(0, 3600);
+    settings::save(app, &current)?;
+    emit_behavior(app, &current.window);
+    Ok(())
+}
+
+/// Resizes the widget to fit the active layout's content. Called whenever
+/// the layout (or an option affecting content size) changes, since the
+/// window otherwise stays stuck at whatever size it happened to be —
+/// e.g. a layout with a large cover would get clipped instead of the
+/// window growing to fit it.
+pub fn set_size(window: &WebviewWindow, width: f64, height: f64) -> AppResult<()> {
+    window
+        .set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }))
+        .map_err(to_err)
+}

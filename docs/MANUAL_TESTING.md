@@ -3,8 +3,8 @@
 Discify a des tests automatisés (`cargo test` côté Rust, `npm test` côté
 frontend) pour la logique pure : PKCE, parsing des réponses Spotify, rate
 limiting, migrations/corruption de `settings.json`, calcul de position
-multi-écrans, validation des presets, interpolation de progression,
-contrôles optimistic UI, sanitisation des thèmes importés.
+multi-écrans, validation des réglages d'apparence, interpolation de
+progression, contrôles optimistic UI.
 
 Ce qui suit dépend réellement d'un compte Spotify, d'interactions OS
 (déplacer une fenêtre, redémarrer l'app) ou du temps qui passe (expiration
@@ -14,7 +14,7 @@ de token) — non automatisé, à vérifier manuellement avant une publication.
 
 - Un compte Spotify (gratuit pour la lecture, **Premium requis** pour les
   contrôles — voir [SPOTIFY_SETUP.md](SPOTIFY_SETUP.md)).
-- L'application lancée via `npm run tauri dev` ou un build.
+- L'application lancée via `npm run dev` ou un build.
 
 ## Checklist
 
@@ -33,11 +33,17 @@ de token) — non automatisé, à vérifier manuellement avant une publication.
 - [ ] **Play/pause** — cliquer pause dans le widget met effectivement
       Spotify en pause (et inversement), avec un retour visuel immédiat
       (optimistic UI) puis confirmé par le prochain poll.
-- [ ] **Changement de preset** — changer de preset dans les paramètres met
-      à jour le widget immédiatement (couleurs, forme, effets).
-- [ ] **Déplacement du widget** — le widget se déplace en le glissant ; le
+- [ ] **Changement d'apparence** — changer l'apparence du lecteur ou de la
+      pochette, activer le glow/flou/couleurs dynamiques dans les
+      paramètres met à jour le widget immédiatement, et la fenêtre se
+      redimensionne pour s'adapter à la nouvelle apparence.
+- [ ] **Déplacement du widget** — le widget se déplace librement en le
+      glissant, à n'importe quelle position sur n'importe quel écran ; le
       mode verrouillé empêche ce déplacement ; le click-through laisse les
       clics traverser vers l'application en dessous.
+- [ ] **Masquage automatique en pause** — avec l'option activée, le widget
+      se masque après le délai configuré une fois la lecture en pause, et
+      réapparaît dès la reprise de la lecture.
 - [ ] **Redémarrage et restauration de la position** — déplacer le widget,
       fermer l'app (quitter depuis le tray), la relancer : il réapparaît au
       même endroit.
@@ -55,9 +61,9 @@ de token) — non automatisé, à vérifier manuellement avant une publication.
 - [ ] **Compte non Premium** — avec un compte gratuit, les contrôles de
       lecture échouent avec un message expliquant que Premium est requis,
       plutôt que de sembler fonctionner silencieusement.
-- [ ] **Import/export de preset** — exporter un preset (copié dans le
-      presse-papiers), le coller dans le champ d'import : le preset importé
-      apparaît et s'applique correctement.
+- [ ] **Latence des contrôles** — après un play/pause/suivant/précédent, le
+      widget confirme l'état réel en moins d'une seconde (refetch immédiat
+      après la commande), pas seulement au prochain poll.
 
 ## Limites connues à vérifier par OS
 

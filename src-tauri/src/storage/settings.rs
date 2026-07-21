@@ -21,7 +21,7 @@ pub struct Settings {
     #[serde(default)]
     pub window: WindowSettings,
     #[serde(default)]
-    pub presets: PresetsState,
+    pub appearance: AppearanceSettings,
 }
 
 fn current_version() -> u32 {
@@ -34,32 +34,66 @@ impl Default for Settings {
             schema_version: CURRENT_SCHEMA_VERSION,
             spotify_client_id: None,
             window: WindowSettings::default(),
-            presets: PresetsState::default(),
+            appearance: AppearanceSettings::default(),
         }
     }
 }
 
-/// Rust only owns persistence and light structural validation for presets —
-/// the actual theme schema (colors, layout, effects, ...) is defined and
-/// interpreted entirely in the frontend, so it's stored here as opaque JSON
-/// rather than duplicated as a second typed schema in Rust.
+/// Live, global appearance configuration — replaces the earlier
+/// per-preset-owned theme model. `player_layout` picks a layout template;
+/// everything else (glow, blur, colors, opacity) applies on top of whatever
+/// layout is active and is always editable, matching the reference
+/// customization UI this was redesigned against.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PresetsState {
-    #[serde(default = "default_active_preset")]
-    pub active_preset_id: String,
+pub struct AppearanceSettings {
+    #[serde(default = "default_layout")]
+    pub player_layout: String,
+    #[serde(default = "default_cover_shape")]
+    pub cover_shape: String,
     #[serde(default)]
-    pub custom_presets: Vec<serde_json::Value>,
+    pub cover_glow: bool,
+    #[serde(default)]
+    pub cover_blur: bool,
+    #[serde(default = "default_true")]
+    pub magic_colors: bool,
+    #[serde(default = "default_theme_mode")]
+    pub theme_mode: String,
+    #[serde(default = "default_tint_color")]
+    pub tint_color: String,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
 }
 
-fn default_active_preset() -> String {
-    "minimal".to_string()
+fn default_layout() -> String {
+    "compact".to_string()
+}
+fn default_cover_shape() -> String {
+    "square".to_string()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_theme_mode() -> String {
+    "dark".to_string()
+}
+fn default_tint_color() -> String {
+    "#1db954".to_string()
+}
+fn default_opacity() -> f32 {
+    0.96
 }
 
-impl Default for PresetsState {
+impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
-            active_preset_id: default_active_preset(),
-            custom_presets: Vec::new(),
+            player_layout: default_layout(),
+            cover_shape: default_cover_shape(),
+            cover_glow: false,
+            cover_blur: false,
+            magic_colors: true,
+            theme_mode: default_theme_mode(),
+            tint_color: default_tint_color(),
+            opacity: default_opacity(),
         }
     }
 }
@@ -82,10 +116,20 @@ pub struct WindowSettings {
     pub click_through: bool,
     #[serde(default = "default_resizable")]
     pub resizable: bool,
+    /// Automatically hide the widget a while after playback pauses, and
+    /// show it again once playback resumes.
+    #[serde(default)]
+    pub hide_on_pause: bool,
+    #[serde(default = "default_hide_on_pause_delay")]
+    pub hide_on_pause_delay_seconds: u32,
 }
 
 fn default_resizable() -> bool {
     true
+}
+
+fn default_hide_on_pause_delay() -> u32 {
+    30
 }
 
 impl Default for WindowSettings {
@@ -95,6 +139,8 @@ impl Default for WindowSettings {
             locked: false,
             click_through: false,
             resizable: true,
+            hide_on_pause: false,
+            hide_on_pause_delay_seconds: default_hide_on_pause_delay(),
         }
     }
 }
@@ -169,7 +215,7 @@ mod tests {
         let _ = fs::remove_file(&path);
         let settings = load_from_path(&path).unwrap();
         assert_eq!(settings.spotify_client_id, None);
-        assert_eq!(settings.presets.active_preset_id, "minimal");
+        assert_eq!(settings.appearance.player_layout, "compact");
         assert!(settings.window.resizable);
     }
 
@@ -179,14 +225,14 @@ mod tests {
         let mut settings = Settings::default();
         settings.spotify_client_id = Some("abc123".into());
         settings.window.locked = true;
-        settings.presets.active_preset_id = "neon".into();
+        settings.appearance.player_layout = "gallery".into();
 
         save_to_path(&path, &settings).unwrap();
         let loaded = load_from_path(&path).unwrap();
 
         assert_eq!(loaded.spotify_client_id, Some("abc123".into()));
         assert!(loaded.window.locked);
-        assert_eq!(loaded.presets.active_preset_id, "neon");
+        assert_eq!(loaded.appearance.player_layout, "gallery");
         let _ = fs::remove_file(&path);
     }
 
@@ -226,7 +272,7 @@ mod tests {
         let settings = load_from_path(&path).unwrap();
         assert_eq!(settings.spotify_client_id, Some("legacy-id".into()));
         assert!(settings.window.resizable);
-        assert_eq!(settings.presets.active_preset_id, "minimal");
+        assert_eq!(settings.appearance.player_layout, "compact");
         let _ = fs::remove_file(&path);
     }
 }

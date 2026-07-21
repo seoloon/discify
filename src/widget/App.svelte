@@ -2,9 +2,10 @@
   import { onDestroy, onMount } from "svelte";
   import { playerStore } from "../stores/playerStore.svelte";
   import { windowStore } from "../stores/windowStore.svelte";
-  import { presetStore } from "../stores/presetStore.svelte";
+  import { appearanceStore } from "../stores/appearanceStore.svelte";
   import { paletteStore } from "../stores/paletteStore.svelte";
-  import { applyTheme } from "../features/theme/applyTheme";
+  import { applyAppearance } from "../features/appearance/applyAppearance";
+  import { setWidgetSize } from "../features/widget/windowService";
   import NowPlaying from "../features/player/NowPlaying.svelte";
   import PlayerControls from "../features/player/PlayerControls.svelte";
 
@@ -14,39 +15,49 @@
   // (no title bar exists since the window is undecorated) — omitting it
   // while locked is what makes "verrouillé" actually prevent moving it.
   let dragRegion = $derived(windowStore.locked ? undefined : "");
-  let theme = $derived(presetStore.activeTheme);
+  let appearance = $derived(appearanceStore.settings);
+  let layout = $derived(appearanceStore.layout);
   let albumArtUrl = $derived(playerStore.raw?.item?.album.images[0]?.url ?? null);
 
   $effect(() => {
-    void paletteStore.syncForUrl(theme.colors.dynamicColors ? albumArtUrl : null);
+    void paletteStore.syncForUrl(appearance.magic_colors ? albumArtUrl : null);
   });
 
   $effect(() => {
-    if (rootEl) applyTheme(rootEl, theme, paletteStore.current);
+    if (rootEl) applyAppearance(rootEl, appearance, paletteStore.current);
+  });
+
+  // The window otherwise stays stuck at whatever size it happened to be —
+  // resize it to fit whenever the layout template changes.
+  let lastLayoutId: string | null = null;
+  $effect(() => {
+    if (layout.id !== lastLayoutId) {
+      lastLayoutId = layout.id;
+      void setWidgetSize(layout.windowSize.width, layout.windowSize.height);
+    }
   });
 
   onMount(() => {
     void playerStore.init();
     void windowStore.init();
-    void presetStore.init();
+    void appearanceStore.init();
   });
 
   onDestroy(() => {
     playerStore.dispose();
     windowStore.dispose();
-    presetStore.dispose();
+    appearanceStore.dispose();
   });
 </script>
 
-<main
-  bind:this={rootEl}
-  class="widget"
-  class:pulse={theme.effects.pulseOnPlay && playerStore.status === "playing"}
-  data-tauri-drag-region={dragRegion}
->
+<main bind:this={rootEl} class="widget" data-tauri-drag-region={dragRegion}>
+  {#if playerStore.errorMessage}
+    <div class="error-banner" role="alert">{playerStore.errorMessage}</div>
+  {/if}
+
   {#if playerStore.status === "playing" || playerStore.status === "paused"}
     <NowPlaying />
-    {#if theme.visibility.controls}
+    {#if layout.showControls}
       <PlayerControls />
     {/if}
   {:else if playerStore.status === "idle"}
@@ -67,51 +78,19 @@
   }
 
   .widget {
-    font-family: var(--discify-font-family, system-ui, sans-serif);
+    position: relative;
+    font-family: system-ui, sans-serif;
     color: var(--discify-text-primary, #fff);
-    background: var(--discify-bg, rgba(20, 20, 24, 0.75));
-    opacity: var(--discify-opacity, 0.75);
-    backdrop-filter: blur(var(--discify-blur, 0)) saturate(var(--discify-saturation, 100%))
-      contrast(var(--discify-contrast, 100%));
-    -webkit-backdrop-filter: blur(var(--discify-blur, 0)) saturate(var(--discify-saturation, 100%))
-      contrast(var(--discify-contrast, 100%));
-    border-radius: var(--discify-radius, 12px);
-    border: var(--discify-border-width, 0) var(--discify-border-style, none) var(--discify-border-color, transparent);
-    box-shadow: var(--discify-shadow, none), var(--discify-glow, none);
+    background: var(--discify-bg, rgba(20, 20, 24, 0.96));
+    border-radius: 12px;
     padding: 10px 14px;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    transform: scale(var(--discify-scale, 1));
-    transform-origin: top left;
     -webkit-user-select: none;
     user-select: none;
-    transition:
-      background-color 0.4s ease,
-      border-color 0.4s ease,
-      box-shadow 0.4s ease;
-  }
-
-  .widget.pulse {
-    animation: discify-pulse calc(2s * var(--discify-anim-speed, 1)) ease-in-out infinite;
-  }
-
-  @keyframes discify-pulse {
-    0%,
-    100% {
-      box-shadow: var(--discify-shadow, none), var(--discify-glow, none);
-    }
-    50% {
-      box-shadow:
-        var(--discify-shadow, none),
-        0 0 calc(24px * var(--discify-anim-intensity, 0.6)) var(--discify-accent, #1db954);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .widget.pulse {
-      animation: none;
-    }
+    transition: background-color 0.3s ease;
+    overflow: hidden;
   }
 
   .hint {
@@ -124,5 +103,21 @@
   .hint.error {
     color: #ff8a8a;
     opacity: 0.9;
+  }
+
+  .error-banner {
+    position: absolute;
+    top: 4px;
+    left: 8px;
+    right: 8px;
+    background: rgba(226, 33, 52, 0.92);
+    color: #fff;
+    font-size: 0.7rem;
+    padding: 4px 8px;
+    border-radius: 6px;
+    z-index: 5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

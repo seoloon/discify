@@ -16,3 +16,15 @@ export async function setWidgetClickThrough(enabled: boolean): Promise<void> {
 export async function setWidgetResizable(enabled: boolean): Promise<void> {
   return invoke("set_widget_resizable", { enabled });
 }
+
+export async function setWidgetHideOnPause(enabled: boolean): Promise<void> {
+  return invoke("set_widget_hide_on_pause", { enabled });
+}
+
+export async function setWidgetHideOnPauseDelay(seconds: number): Promise<void> {
+  return invoke("set_widget_hide_on_pause_delay", { seconds });
+}
+
+export async function setWidgetSize(width: number, height: number): Promise<void> {
+  return invoke("set_widget_size", { width, height });
+}
