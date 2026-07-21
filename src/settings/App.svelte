@@ -1,11 +1,13 @@
 <script lang="ts">
   import AuthPanel from "../features/auth/AuthPanel.svelte";
+  import WindowBehaviorPanel from "../features/widget/WindowBehaviorPanel.svelte";
 </script>
 
 <main class="settings">
   <h1>Discify — Paramètres</h1>
   <AuthPanel />
-  <p class="todo">Presets, thèmes et réglages du widget arrivent en phase 6.</p>
+  <WindowBehaviorPanel />
+  <p class="todo">Presets et thèmes arrivent en phase 6.</p>
 </main>
 
 <style>

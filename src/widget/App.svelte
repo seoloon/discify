@@ -1,28 +1,36 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { playerStore } from "../stores/playerStore.svelte";
+  import { windowStore } from "../stores/windowStore.svelte";
   import NowPlaying from "../features/player/NowPlaying.svelte";
   import PlayerControls from "../features/player/PlayerControls.svelte";
 
+  // Dragging the widget is done entirely through this HTML attribute
+  // (no title bar exists since the window is undecorated) — omitting it
+  // while locked is what makes "verrouillé" actually prevent moving it.
+  let dragRegion = $derived(windowStore.locked ? undefined : "");
+
   onMount(() => {
     void playerStore.init();
+    void windowStore.init();
   });
 
   onDestroy(() => {
     playerStore.dispose();
+    windowStore.dispose();
   });
 </script>
 
-<main class="widget" data-tauri-drag-region>
+<main class="widget" data-tauri-drag-region={dragRegion}>
   {#if playerStore.status === "playing" || playerStore.status === "paused"}
     <NowPlaying />
     <PlayerControls />
   {:else if playerStore.status === "idle"}
-    <p class="hint" data-tauri-drag-region>Aucune lecture en cours sur Spotify.</p>
+    <p class="hint" data-tauri-drag-region={dragRegion}>Aucune lecture en cours sur Spotify.</p>
   {:else if playerStore.status === "error"}
-    <p class="hint error" data-tauri-drag-region>{playerStore.errorMessage}</p>
+    <p class="hint error" data-tauri-drag-region={dragRegion}>{playerStore.errorMessage}</p>
   {:else}
-    <p class="hint" data-tauri-drag-region>En attente de connexion Spotify…</p>
+    <p class="hint" data-tauri-drag-region={dragRegion}>En attente de connexion Spotify…</p>
   {/if}
 </main>
 

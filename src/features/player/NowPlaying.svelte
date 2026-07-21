@@ -1,5 +1,6 @@
 <script lang="ts">
   import { playerStore } from "../../stores/playerStore.svelte";
+  import { windowStore } from "../../stores/windowStore.svelte";
   import { formatDuration } from "./format";
 
   let track = $derived(playerStore.raw?.item ?? null);
@@ -8,6 +9,7 @@
   let duration = $derived(track?.duration_ms ?? 0);
   let progress = $derived(playerStore.progressMs);
   let progressPercent = $derived(duration > 0 ? Math.min(100, (progress / duration) * 100) : 0);
+  let dragRegion = $derived(windowStore.locked ? undefined : "");
 </script>
 
 <div class="now-playing">
@@ -18,9 +20,9 @@
       <div class="art-placeholder"></div>
     {/if}
   </div>
-  <div class="info" data-tauri-drag-region>
-    <p class="title" data-tauri-drag-region title={track?.name ?? ""}>{track?.name ?? ""}</p>
-    <p class="artist" data-tauri-drag-region title={artistNames}>{artistNames}</p>
+  <div class="info" data-tauri-drag-region={dragRegion}>
+    <p class="title" data-tauri-drag-region={dragRegion} title={track?.name ?? ""}>{track?.name ?? ""}</p>
+    <p class="artist" data-tauri-drag-region={dragRegion} title={artistNames}>{artistNames}</p>
     <div class="progress-track">
       <div class="progress-fill" style={`width: ${progressPercent}%`}></div>
     </div>

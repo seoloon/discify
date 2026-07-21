@@ -2,20 +2,47 @@ mod commands;
 mod errors;
 mod spotify;
 mod storage;
+mod window;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use spotify::playback::WidgetVisibility;
+use storage::settings;
 
 const WIDGET_LABEL: &str = "widget";
 const SETTINGS_LABEL: &str = "settings";
+const TOGGLE_WIDGET_SHORTCUT: &str = "CmdOrCtrl+Alt+D";
+
+fn toggle_widget_visibility(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window(WIDGET_LABEL) else {
+        return;
+    };
+    let now_visible = !window.is_visible().unwrap_or(true);
+    if now_visible {
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else {
+        let _ = window.hide();
+    }
+    app.state::<WidgetVisibility>().set(now_visible);
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        toggle_widget_visibility(app);
+                    }
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::get_spotify_client_id,
             commands::set_spotify_client_id,
@@ -34,28 +61,71 @@ pub fn run() {
             commands::player_set_repeat,
             commands::player_get_devices,
             commands::player_transfer_device,
+            commands::get_window_behavior,
+            commands::set_widget_locked,
+            commands::set_widget_click_through,
+            commands::set_widget_resizable,
         ])
         .setup(|app| {
             let widget_visible = WidgetVisibility::new(true);
             app.manage(widget_visible.clone());
             spotify::playback::spawn(app.handle().clone(), widget_visible.clone());
 
+            let loaded_settings = settings::load(app.handle())?;
+
+            if let Some(widget_window) = app.get_webview_window(WIDGET_LABEL) {
+                window::widget::init(app.handle(), &widget_window)?;
+            }
+
+            if let Err(e) = app.global_shortcut().register(TOGGLE_WIDGET_SHORTCUT) {
+                eprintln!("Impossible d'enregistrer le raccourci global {TOGGLE_WIDGET_SHORTCUT} : {e}");
+            }
+
             let show_widget = MenuItem::with_id(app, "show_widget", "Afficher le widget", true, None::<&str>)?;
             let hide_widget = MenuItem::with_id(app, "hide_widget", "Masquer le widget", true, None::<&str>)?;
             let open_settings = MenuItem::with_id(app, "open_settings", "Ouvrir les paramètres", true, None::<&str>)?;
+            let toggle_lock = CheckMenuItem::with_id(
+                app,
+                "toggle_lock",
+                "Verrouiller le widget",
+                true,
+                loaded_settings.window.locked,
+                None::<&str>,
+            )?;
+            let toggle_click_through = CheckMenuItem::with_id(
+                app,
+                "toggle_click_through",
+                "Click-through",
+                true,
+                loaded_settings.window.click_through,
+                None::<&str>,
+            )?;
             let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
+            let separator2 = PredefinedMenuItem::separator(app)?;
 
             let menu = Menu::with_items(
                 app,
-                &[&show_widget, &hide_widget, &open_settings, &separator, &quit],
+                &[
+                    &show_widget,
+                    &hide_widget,
+                    &open_settings,
+                    &separator,
+                    &toggle_lock,
+                    &toggle_click_through,
+                    &separator2,
+                    &quit,
+                ],
             )?;
+
+            let toggle_lock_handle = toggle_lock.clone();
+            let toggle_click_through_handle = toggle_click_through.clone();
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
                 .show_menu_on_left_click(true)
-                .on_menu_event(|app, event| match event.id().as_ref() {
+                .on_menu_event(move |app, event| match event.id().as_ref() {
                     "show_widget" => {
                         if let Some(w) = app.get_webview_window(WIDGET_LABEL) {
                             let _ = w.show();
@@ -75,6 +145,21 @@ pub fn run() {
                             let _ = w.set_focus();
                         }
                     }
+                    "toggle_lock" => {
+                        let next = toggle_lock_handle.is_checked().unwrap_or(false);
+                        if window::widget::set_locked(app, next).is_err() {
+                            let _ = toggle_lock_handle.set_checked(!next);
+                        }
+                    }
+                    "toggle_click_through" => {
+                        let next = toggle_click_through_handle.is_checked().unwrap_or(false);
+                        let Some(widget_window) = app.get_webview_window(WIDGET_LABEL) else {
+                            return;
+                        };
+                        if window::widget::set_click_through(app, &widget_window, next).is_err() {
+                            let _ = toggle_click_through_handle.set_checked(!next);
+                        }
+                    }
                     "quit" => {
                         app.exit(0);
                     }
@@ -84,9 +169,9 @@ pub fn run() {
 
             // Closing the settings window should hide it, not tear down the app —
             // the tray + widget window must keep running headless.
-            if let Some(settings) = app.get_webview_window(SETTINGS_LABEL) {
-                let settings_handle = settings.clone();
-                settings.on_window_event(move |event| {
+            if let Some(settings_window) = app.get_webview_window(SETTINGS_LABEL) {
+                let settings_handle = settings_window.clone();
+                settings_window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let _ = settings_handle.hide();

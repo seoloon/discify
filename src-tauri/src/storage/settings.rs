@@ -10,14 +10,16 @@ const CURRENT_SCHEMA_VERSION: u32 = 1;
 const SETTINGS_FILE: &str = "settings.json";
 
 /// Non-secret, persisted app configuration. Grows across later phases
-/// (theme, window state, performance prefs); Phase 3 only needs the
-/// Spotify Client ID, which the user provides themselves (see the
-/// settings window's connection screen).
+/// (theme, performance prefs); Phase 5 adds widget window behavior
+/// (position, lock, click-through, resizable) on top of Phase 3's
+/// Spotify Client ID.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default = "current_version")]
     pub schema_version: u32,
     pub spotify_client_id: Option<String>,
+    #[serde(default)]
+    pub window: WindowSettings,
 }
 
 fn current_version() -> u32 {
@@ -29,6 +31,42 @@ impl Default for Settings {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
             spotify_client_id: None,
+            window: WindowSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct WindowPosition {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WindowSettings {
+    #[serde(default)]
+    pub position: Option<WindowPosition>,
+    /// Dragging the widget (via its drag region) is disabled while locked.
+    #[serde(default)]
+    pub locked: bool,
+    /// Mouse events pass through the widget to whatever is behind it.
+    #[serde(default)]
+    pub click_through: bool,
+    #[serde(default = "default_resizable")]
+    pub resizable: bool,
+}
+
+fn default_resizable() -> bool {
+    true
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            position: None,
+            locked: false,
+            click_through: false,
+            resizable: true,
         }
     }
 }
@@ -46,9 +84,23 @@ pub fn load(app: &AppHandle) -> AppResult<Settings> {
     if !path.exists() {
         return Ok(Settings::default());
     }
-    let raw = fs::read_to_string(path)?;
-    let settings: Settings = serde_json::from_str(&raw)?;
-    Ok(migrate(settings))
+
+    let raw = fs::read_to_string(&path)?;
+    // Defensive against a stray UTF-8 BOM (e.g. a file re-saved by an editor
+    // that adds one) — serde_json otherwise rejects it as invalid JSON.
+    let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+
+    match serde_json::from_str(raw) {
+        Ok(settings) => Ok(migrate(settings)),
+        Err(e) => {
+            // A corrupted or unreadable settings file must never prevent the
+            // app from starting — fall back to defaults, but preserve the
+            // broken file for troubleshooting instead of silently losing it.
+            eprintln!("settings.json illisible ({e}), retour aux valeurs par défaut");
+            let _ = fs::rename(&path, path.with_extension("json.invalid"));
+            Ok(Settings::default())
+        }
+    }
 }
 
 pub fn save(app: &AppHandle, settings: &Settings) -> AppResult<()> {

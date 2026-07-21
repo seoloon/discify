@@ -1,10 +1,18 @@
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::errors::{AppError, AppResult};
 use crate::spotify::auth;
 use crate::spotify::client;
 use crate::spotify::models::{Device, PlaybackState};
-use crate::storage::settings;
+use crate::storage::settings::{self, WindowSettings};
+use crate::window::widget;
+
+const WIDGET_LABEL: &str = "widget";
+
+fn require_widget_window(app: &AppHandle) -> AppResult<tauri::WebviewWindow> {
+    app.get_webview_window(WIDGET_LABEL)
+        .ok_or_else(|| AppError::Settings("Fenêtre widget introuvable.".into()))
+}
 
 fn require_client_id(app: &AppHandle) -> AppResult<String> {
     settings::load(app)?
@@ -114,4 +122,26 @@ pub async fn player_get_devices(app: AppHandle) -> AppResult<Vec<Device>> {
 pub async fn player_transfer_device(app: AppHandle, device_id: String, play: bool) -> AppResult<()> {
     let client_id = require_client_id(&app)?;
     client::transfer_playback(&client_id, &device_id, play).await
+}
+
+#[tauri::command]
+pub fn get_window_behavior(app: AppHandle) -> AppResult<WindowSettings> {
+    Ok(settings::load(&app)?.window)
+}
+
+#[tauri::command]
+pub fn set_widget_locked(app: AppHandle, locked: bool) -> AppResult<()> {
+    widget::set_locked(&app, locked)
+}
+
+#[tauri::command]
+pub fn set_widget_click_through(app: AppHandle, enabled: bool) -> AppResult<()> {
+    let window = require_widget_window(&app)?;
+    widget::set_click_through(&app, &window, enabled)
+}
+
+#[tauri::command]
+pub fn set_widget_resizable(app: AppHandle, enabled: bool) -> AppResult<()> {
+    let window = require_widget_window(&app)?;
+    widget::set_resizable(&app, &window, enabled)
 }
