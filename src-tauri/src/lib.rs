@@ -7,6 +7,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, WindowEvent};
 
+use spotify::playback::WidgetVisibility;
+
 const WIDGET_LABEL: &str = "widget";
 const SETTINGS_LABEL: &str = "settings";
 
@@ -21,8 +23,23 @@ pub fn run() {
             commands::spotify_login,
             commands::spotify_logout,
             commands::spotify_is_authenticated,
+            commands::player_get_state,
+            commands::player_play,
+            commands::player_pause,
+            commands::player_next,
+            commands::player_previous,
+            commands::player_seek,
+            commands::player_set_volume,
+            commands::player_set_shuffle,
+            commands::player_set_repeat,
+            commands::player_get_devices,
+            commands::player_transfer_device,
         ])
         .setup(|app| {
+            let widget_visible = WidgetVisibility::new(true);
+            app.manage(widget_visible.clone());
+            spotify::playback::spawn(app.handle().clone(), widget_visible.clone());
+
             let show_widget = MenuItem::with_id(app, "show_widget", "Afficher le widget", true, None::<&str>)?;
             let hide_widget = MenuItem::with_id(app, "hide_widget", "Masquer le widget", true, None::<&str>)?;
             let open_settings = MenuItem::with_id(app, "open_settings", "Ouvrir les paramètres", true, None::<&str>)?;
@@ -44,11 +61,13 @@ pub fn run() {
                             let _ = w.show();
                             let _ = w.set_focus();
                         }
+                        app.state::<WidgetVisibility>().set(true);
                     }
                     "hide_widget" => {
                         if let Some(w) = app.get_webview_window(WIDGET_LABEL) {
                             let _ = w.hide();
                         }
+                        app.state::<WidgetVisibility>().set(false);
                     }
                     "open_settings" => {
                         if let Some(w) = app.get_webview_window(SETTINGS_LABEL) {

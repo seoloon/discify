@@ -259,3 +259,14 @@ pub async fn valid_access_token(client_id: &str) -> AppResult<String> {
     let stored = store_token_response(tokens, Some(stored.refresh_token))?;
     Ok(stored.access_token)
 }
+
+/// Unconditionally refreshes the access token, bypassing the expiry check.
+/// Used when Spotify rejects a request with 401 despite our locally cached
+/// token looking unexpired (e.g. it was revoked externally).
+pub async fn force_refresh(client_id: &str) -> AppResult<String> {
+    let stored = secure_tokens::load()?
+        .ok_or_else(|| AppError::Auth("Non connecté à Spotify.".into()))?;
+    let tokens = refresh_access_token(client_id, &stored.refresh_token).await?;
+    let stored = store_token_response(tokens, Some(stored.refresh_token))?;
+    Ok(stored.access_token)
+}

@@ -1,8 +1,16 @@
 use tauri::AppHandle;
 
-use crate::errors::AppResult;
+use crate::errors::{AppError, AppResult};
 use crate::spotify::auth;
+use crate::spotify::client;
+use crate::spotify::models::{Device, PlaybackState};
 use crate::storage::settings;
+
+fn require_client_id(app: &AppHandle) -> AppResult<String> {
+    settings::load(app)?
+        .spotify_client_id
+        .ok_or_else(|| AppError::Auth("Non connecté à Spotify.".into()))
+}
 
 #[tauri::command]
 pub fn get_spotify_client_id(app: AppHandle) -> AppResult<Option<String>> {
@@ -24,11 +32,7 @@ pub fn get_spotify_redirect_uri() -> String {
 
 #[tauri::command]
 pub async fn spotify_login(app: AppHandle) -> AppResult<()> {
-    let client_id = settings::load(&app)?
-        .spotify_client_id
-        .ok_or_else(|| crate::errors::AppError::Auth(
-            "Renseignez d'abord votre Spotify Client ID dans les paramètres.".into(),
-        ))?;
+    let client_id = require_client_id(&app)?;
     auth::login(client_id).await
 }
 
@@ -40,4 +44,74 @@ pub fn spotify_logout() -> AppResult<()> {
 #[tauri::command]
 pub fn spotify_is_authenticated() -> AppResult<bool> {
     auth::is_authenticated()
+}
+
+#[tauri::command]
+pub async fn player_get_state(app: AppHandle) -> AppResult<Option<PlaybackState>> {
+    let client_id = require_client_id(&app)?;
+    client::get_playback_state(&client_id).await
+}
+
+#[tauri::command]
+pub async fn player_play(app: AppHandle, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::play(&client_id, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_pause(app: AppHandle, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::pause(&client_id, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_next(app: AppHandle, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::next(&client_id, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_previous(app: AppHandle, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::previous(&client_id, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_seek(app: AppHandle, position_ms: i64, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::seek(&client_id, position_ms, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_set_volume(
+    app: AppHandle,
+    volume_percent: u8,
+    device_id: Option<String>,
+) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::set_volume(&client_id, volume_percent, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_set_shuffle(app: AppHandle, state: bool, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::set_shuffle(&client_id, state, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_set_repeat(app: AppHandle, mode: String, device_id: Option<String>) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::set_repeat(&client_id, &mode, device_id.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn player_get_devices(app: AppHandle) -> AppResult<Vec<Device>> {
+    let client_id = require_client_id(&app)?;
+    client::get_devices(&client_id).await
+}
+
+#[tauri::command]
+pub async fn player_transfer_device(app: AppHandle, device_id: String, play: bool) -> AppResult<()> {
+    let client_id = require_client_id(&app)?;
+    client::transfer_playback(&client_id, &device_id, play).await
 }
