@@ -42,7 +42,7 @@ async fn authorized_request(
     // The cached token looked unexpired but Spotify rejected it anyway
     // (e.g. revoked externally) — force one refresh and retry once.
     let access_token = auth::force_refresh(client_id).await?;
-    rate_limit::with_backoff(|| {
+    let retried = rate_limit::with_backoff(|| {
         http.request(method.clone(), &url)
             .bearer_auth(&access_token)
             .query(query)
@@ -50,7 +50,22 @@ async fn authorized_request(
             .body(Vec::new())
             .send()
     })
-    .await
+    .await?;
+
+    if retried.status() == StatusCode::UNAUTHORIZED {
+        // A fresh refresh still didn't satisfy Spotify (e.g. the refresh
+        // token itself was revoked). Returning this 401 up the chain as-is
+        // previously left the app claiming to be connected while every
+        // call failed with Spotify's own confusing wording (e.g. "Access
+        // token missing") forever. Clear the unusable stored credentials
+        // so the next auth check correctly reports "disconnected" instead.
+        let _ = auth::logout();
+        return Err(AppError::Auth(
+            "Session Spotify expirée ou révoquée — reconnectez-vous depuis les paramètres.".into(),
+        ));
+    }
+
+    Ok(retried)
 }
 
 async fn map_error(resp: reqwest::Response) -> AppError {
