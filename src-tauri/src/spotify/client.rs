@@ -1,3 +1,4 @@
+use reqwest::header::CONTENT_LENGTH;
 use reqwest::{Method, StatusCode};
 
 use crate::errors::{AppError, AppResult};
@@ -17,10 +18,19 @@ async fn authorized_request(
     let url = format!("{API_BASE}{path}");
     let access_token = auth::valid_access_token(client_id).await?;
 
+    // Spotify's API sits behind a proxy that rejects POST/PUT requests with
+    // no Content-Length header — a 411 Length Required for every control
+    // endpoint (play/pause/next/etc. all send no JSON payload). reqwest
+    // doesn't materialize a Content-Length for an empty/absent body on its
+    // own (confirmed: .body(Vec::new()) alone does *not* add the header),
+    // so it's set explicitly. Harmless on GET requests too, hence applied
+    // unconditionally rather than per-method.
     let resp = rate_limit::with_backoff(|| {
         http.request(method.clone(), &url)
             .bearer_auth(&access_token)
             .query(query)
+            .header(CONTENT_LENGTH, "0")
+            .body(Vec::new())
             .send()
     })
     .await?;
@@ -36,6 +46,8 @@ async fn authorized_request(
         http.request(method.clone(), &url)
             .bearer_auth(&access_token)
             .query(query)
+            .header(CONTENT_LENGTH, "0")
+            .body(Vec::new())
             .send()
     })
     .await
@@ -183,5 +195,57 @@ pub async fn transfer_playback(client_id: &str, device_id: &str, play: bool) -> 
     match resp.status() {
         StatusCode::NO_CONTENT | StatusCode::OK => Ok(()),
         _ => Err(map_error(resp).await),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spotify's control endpoints (play/pause/next/...) send no JSON
+    /// payload, but the proxy in front of the API rejects PUT/POST
+    /// requests that have neither a body nor a Content-Length header with
+    /// a 411. reqwest does *not* materialize Content-Length on its own for
+    /// an empty `.body(Vec::new())` (verified below), so it must be set
+    /// explicitly.
+    #[test]
+    fn empty_body_control_request_has_explicit_content_length_zero() {
+        let request = reqwest::Client::new()
+            .request(Method::PUT, "https://api.spotify.com/v1/me/player/pause")
+            .header(CONTENT_LENGTH, "0")
+            .body(Vec::new())
+            .build()
+            .expect("request should build");
+
+        let content_length = request
+            .headers()
+            .get(CONTENT_LENGTH)
+            .expect("Content-Length header should be present");
+        assert_eq!(content_length, "0");
+    }
+
+    #[test]
+    fn empty_body_alone_does_not_add_a_content_length_header() {
+        // The finding that prompted the explicit .header() call above: an
+        // empty body by itself isn't enough, reqwest leaves the header out.
+        let request = reqwest::Client::new()
+            .request(Method::PUT, "https://api.spotify.com/v1/me/player/pause")
+            .body(Vec::new())
+            .build()
+            .expect("request should build");
+
+        assert!(request.headers().get(CONTENT_LENGTH).is_none());
+    }
+
+    #[test]
+    fn request_without_an_explicit_body_has_no_content_length_header() {
+        // Documents the actual bug: this is what every control() call did
+        // before the fix, and it's what triggered Spotify's 411.
+        let request = reqwest::Client::new()
+            .request(Method::PUT, "https://api.spotify.com/v1/me/player/pause")
+            .build()
+            .expect("request should build");
+
+        assert!(request.headers().get(reqwest::header::CONTENT_LENGTH).is_none());
     }
 }
