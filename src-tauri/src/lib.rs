@@ -36,6 +36,10 @@ fn toggle_widget_visibility(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -70,6 +74,7 @@ pub fn run() {
             commands::set_widget_size_scale,
             commands::set_widget_hide_on_pause,
             commands::set_widget_hide_on_pause_delay,
+            commands::set_widget_launch_with_spotify,
             commands::set_widget_size,
             commands::get_album_palette,
             commands::get_appearance,
@@ -87,8 +92,13 @@ pub fn run() {
             let widget_visible = WidgetVisibility::new(true);
             app.manage(widget_visible.clone());
             spotify::playback::spawn(app.handle().clone(), widget_visible.clone());
+            spotify::process_watch::spawn(app.handle().clone(), widget_visible.clone());
 
             let loaded_settings = settings::load(app.handle())?;
+            // Reconcile the OS "launch at login" registration with the
+            // persisted setting on every startup — it can drift out of sync
+            // if the user removes the entry via Task Manager's Startup tab.
+            window::widget::sync_autostart(app.handle(), loaded_settings.window.launch_with_spotify);
 
             if let Some(widget_window) = app.get_webview_window(WIDGET_LABEL) {
                 window::widget::init(app.handle(), &widget_window)?;

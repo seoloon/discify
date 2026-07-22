@@ -163,6 +163,11 @@ pub fn set_widget_hide_on_pause_delay(app: AppHandle, seconds: u32) -> AppResult
 }
 
 #[tauri::command]
+pub fn set_widget_launch_with_spotify(app: AppHandle, enabled: bool) -> AppResult<()> {
+    widget::set_launch_with_spotify(&app, enabled)
+}
+
+#[tauri::command]
 pub fn set_widget_size(app: AppHandle, width: f64, height: f64) -> AppResult<()> {
     let window = require_widget_window(&app)?;
     widget::set_size(&window, width, height)

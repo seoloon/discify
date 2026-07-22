@@ -67,6 +67,24 @@
     </label>
   {/if}
 
+  <label class="toggle-row">
+    <input
+      type="checkbox"
+      checked={windowStore.launchWithSpotify}
+      onchange={(e) => windowStore.setLaunchWithSpotify((e.target as HTMLInputElement).checked)}
+    />
+    Lancer avec Spotify
+  </label>
+
+  {#if windowStore.launchWithSpotify}
+    <p class="hint">
+      Le widget s'affiche automatiquement à l'ouverture de Spotify et se
+      masque à sa fermeture. Discify reste actif en arrière-plan (icône dans
+      la zone de notification) pour pouvoir réagir au prochain lancement, et
+      démarre désormais lui-même avec Windows.
+    </p>
+  {/if}
+
   {#if windowStore.clickThrough}
     <p class="hint">
       Le widget ignore désormais les clics — utilisez le raccourci

@@ -139,6 +139,14 @@ pub struct WindowSettings {
     pub hide_on_pause: bool,
     #[serde(default = "default_hide_on_pause_delay")]
     pub hide_on_pause_delay_seconds: u32,
+    /// Show the widget as soon as the Spotify desktop app process starts,
+    /// hide it again once that process exits. Independent of
+    /// `hide_on_pause`, which reacts to playback state via the Web API
+    /// rather than the local process — this reacts to Spotify itself being
+    /// open or closed. Also registers Discify to launch (hidden, tray-only)
+    /// at login, so it's already resident to catch the next Spotify launch.
+    #[serde(default)]
+    pub launch_with_spotify: bool,
 }
 
 fn default_resizable() -> bool {
@@ -166,6 +174,7 @@ impl Default for WindowSettings {
             size_scale: default_size_scale(),
             hide_on_pause: false,
             hide_on_pause_delay_seconds: default_hide_on_pause_delay(),
+            launch_with_spotify: false,
         }
     }
 }

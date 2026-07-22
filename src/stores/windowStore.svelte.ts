@@ -11,6 +11,7 @@ function createWindowStore() {
   let sizeScale = $state(1);
   let hideOnPause = $state(false);
   let hideOnPauseDelaySeconds = $state(30);
+  let launchWithSpotify = $state(false);
 
   let unlisten: (() => void) | null = null;
 
@@ -21,6 +22,7 @@ function createWindowStore() {
     sizeScale = settings.size_scale;
     hideOnPause = settings.hide_on_pause;
     hideOnPauseDelaySeconds = settings.hide_on_pause_delay_seconds;
+    launchWithSpotify = settings.launch_with_spotify;
   }
 
   async function init() {
@@ -74,6 +76,11 @@ function createWindowStore() {
     }, 300);
   }
 
+  async function setLaunchWithSpotify(value: boolean) {
+    launchWithSpotify = value;
+    await windowService.setWidgetLaunchWithSpotify(value);
+  }
+
   return {
     get locked() {
       return locked;
@@ -93,6 +100,9 @@ function createWindowStore() {
     get hideOnPauseDelaySeconds() {
       return hideOnPauseDelaySeconds;
     },
+    get launchWithSpotify() {
+      return launchWithSpotify;
+    },
     init,
     dispose,
     setLocked,
@@ -101,6 +111,7 @@ function createWindowStore() {
     setSizeScale,
     setHideOnPause,
     setHideOnPauseDelay,
+    setLaunchWithSpotify,
   };
 }
 

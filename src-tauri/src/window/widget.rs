@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, WebviewWindow, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
 
 use crate::errors::{AppError, AppResult};
 use crate::storage::settings::{self, WindowSettings, SIZE_SCALE_RANGE};
@@ -112,6 +113,33 @@ pub fn set_hide_on_pause_delay(app: &AppHandle, seconds: u32) -> AppResult<()> {
     let mut current = settings::load(app)?;
     current.window.hide_on_pause_delay_seconds = seconds.clamp(0, 3600);
     settings::save(app, &current)?;
+    emit_behavior(app, &current.window);
+    Ok(())
+}
+
+/// Keeps the OS-level "launch at login" registration in sync with the
+/// setting. Best-effort: a failure here (e.g. no permission to write the
+/// startup entry) shouldn't stop the widget-visibility side of the feature
+/// from working, so it's logged rather than propagated. Also called once
+/// from `setup()` on startup to reconcile a registration that could have
+/// drifted (e.g. the user removed it via Task Manager's Startup tab).
+pub fn sync_autostart(app: &AppHandle, enabled: bool) {
+    let autolaunch = app.autolaunch();
+    let result = if enabled { autolaunch.enable() } else { autolaunch.disable() };
+    if let Err(e) = result {
+        eprintln!("Impossible de mettre à jour le lancement au démarrage : {e}");
+    }
+}
+
+/// Toggles the "show widget when Spotify opens / hide it when Spotify
+/// closes" automation (see `spotify::process_watch`), and registers/
+/// unregisters Discify's own login autostart so it's already resident to
+/// catch the *next* Spotify launch, including after a reboot.
+pub fn set_launch_with_spotify(app: &AppHandle, enabled: bool) -> AppResult<()> {
+    let mut current = settings::load(app)?;
+    current.window.launch_with_spotify = enabled;
+    settings::save(app, &current)?;
+    sync_autostart(app, enabled);
     emit_behavior(app, &current.window);
     Ok(())
 }

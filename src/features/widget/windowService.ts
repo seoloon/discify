@@ -29,6 +29,10 @@ export async function setWidgetHideOnPauseDelay(seconds: number): Promise<void> 
   return invoke("set_widget_hide_on_pause_delay", { seconds });
 }
 
+export async function setWidgetLaunchWithSpotify(enabled: boolean): Promise<void> {
+  return invoke("set_widget_launch_with_spotify", { enabled });
+}
+
 export async function setWidgetSize(width: number, height: number): Promise<void> {
   return invoke("set_widget_size", { width, height });
 }
