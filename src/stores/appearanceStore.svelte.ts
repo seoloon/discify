@@ -11,6 +11,7 @@ const DEFAULTS: AppearanceSettings = {
   cover_glow: false,
   cover_blur: false,
   magic_colors: true,
+  dynamic_background: true,
   theme_mode: "dark",
   tint_color: "#1db954",
   opacity: 0.96,
@@ -64,6 +65,11 @@ function createAppearanceStore() {
     await appearanceService.setMagicColors(value);
   }
 
+  async function setDynamicBackground(value: boolean) {
+    settings = { ...settings, dynamic_background: value };
+    await appearanceService.setDynamicBackground(value);
+  }
+
   async function setThemeMode(value: ThemeMode) {
     settings = { ...settings, theme_mode: value };
     await appearanceService.setThemeMode(value);
@@ -97,6 +103,7 @@ function createAppearanceStore() {
     setCoverGlow,
     setCoverBlur,
     setMagicColors,
+    setDynamicBackground,
     setThemeMode,
     setTintColor,
     setOpacity,

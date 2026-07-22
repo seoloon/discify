@@ -24,12 +24,16 @@ function hexToRgba(hex: string, alpha: number): string {
  */
 export function applyAppearance(root: HTMLElement, appearance: AppearanceSettings, palette: Palette | null) {
   const dark = appearance.theme_mode === "dark";
-  const useDynamic = appearance.magic_colors && palette !== null;
-
-  const accent = useDynamic ? palette!.accent : appearance.tint_color;
-  const bgHex = useDynamic ? palette!.dominant : dark ? "#141418" : "#f5f5f7";
-  const textPrimary = useDynamic ? (palette!.is_dark ? "#ffffff" : "#141418") : dark ? "#ffffff" : "#141418";
-  const textSecondary = useDynamic
+  const useDynamicAccent = appearance.magic_colors && palette !== null;
+  // The dominant color painting the *entire* background is what makes very
+  // light/bright album art hurt readability — gated separately so accents
+  // can stay dynamic while the background/text fall back to the neutral
+  // theme.
+  const useDynamicBg = useDynamicAccent && appearance.dynamic_background;
+  const accent = useDynamicAccent ? palette!.accent : appearance.tint_color;
+  const bgHex = useDynamicBg ? palette!.dominant : dark ? "#141418" : "#f5f5f7";
+  const textPrimary = useDynamicBg ? (palette!.is_dark ? "#ffffff" : "#141418") : dark ? "#ffffff" : "#141418";
+  const textSecondary = useDynamicBg
     ? palette!.is_dark
       ? "rgba(255,255,255,0.72)"
       : "rgba(20,20,24,0.65)"

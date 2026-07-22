@@ -56,6 +56,13 @@ pub struct AppearanceSettings {
     pub cover_blur: bool,
     #[serde(default = "default_true")]
     pub magic_colors: bool,
+    /// Only meaningful while `magic_colors` is on: whether the extracted
+    /// dominant color paints the whole widget background, or only the
+    /// accent (progress bar, glow, buttons). Off keeps the neutral
+    /// `theme_mode` background for readability with very light/bright
+    /// album art.
+    #[serde(default = "default_true")]
+    pub dynamic_background: bool,
     #[serde(default = "default_theme_mode")]
     pub theme_mode: String,
     #[serde(default = "default_tint_color")]
@@ -91,6 +98,7 @@ impl Default for AppearanceSettings {
             cover_glow: false,
             cover_blur: false,
             magic_colors: true,
+            dynamic_background: true,
             theme_mode: default_theme_mode(),
             tint_color: default_tint_color(),
             opacity: default_opacity(),

@@ -200,6 +200,11 @@ pub fn set_magic_colors(app: AppHandle, value: bool) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn set_dynamic_background(app: AppHandle, value: bool) -> AppResult<()> {
+    appearance::set_dynamic_background(&app, value)
+}
+
+#[tauri::command]
 pub fn set_theme_mode(app: AppHandle, value: String) -> AppResult<()> {
     appearance::set_theme_mode(&app, value)
 }

@@ -25,6 +25,10 @@ export async function setMagicColors(value: boolean): Promise<void> {
   return invoke("set_magic_colors", { value });
 }
 
+export async function setDynamicBackground(value: boolean): Promise<void> {
+  return invoke("set_dynamic_background", { value });
+}
+
 export async function setThemeMode(value: ThemeMode): Promise<void> {
   return invoke("set_theme_mode", { value });
 }

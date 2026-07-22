@@ -77,6 +77,7 @@ pub fn run() {
             commands::set_cover_glow,
             commands::set_cover_blur,
             commands::set_magic_colors,
+            commands::set_dynamic_background,
             commands::set_theme_mode,
             commands::set_tint_color,
             commands::set_opacity,

@@ -119,6 +119,22 @@
       />
     </label>
 
+    {#if appearanceStore.settings.magic_colors}
+      <label class="toggle-row">
+        <span>
+          <span class="toggle-title">Colorer tout le fond</span>
+          <span class="toggle-desc">
+            Désactive pour garder un fond neutre et n'appliquer la couleur dynamique qu'à l'accent.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={appearanceStore.settings.dynamic_background}
+          onchange={(e) => appearanceStore.setDynamicBackground((e.target as HTMLInputElement).checked)}
+        />
+      </label>
+    {/if}
+
     <p class="label">Thème</p>
     <div class="card-grid two-cols">
       <button

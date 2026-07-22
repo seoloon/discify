@@ -86,6 +86,13 @@ pub fn set_magic_colors(app: &AppHandle, value: bool) -> AppResult<()> {
     })
 }
 
+pub fn set_dynamic_background(app: &AppHandle, value: bool) -> AppResult<()> {
+    update(app, |a| {
+        a.dynamic_background = value;
+        Ok(())
+    })
+}
+
 pub fn set_theme_mode(app: &AppHandle, value: String) -> AppResult<()> {
     validate_enum(&value, THEME_MODES, "theme_mode")?;
     update(app, |a| {

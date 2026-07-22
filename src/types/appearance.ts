@@ -9,6 +9,8 @@ export interface AppearanceSettings {
   cover_glow: boolean;
   cover_blur: boolean;
   magic_colors: boolean;
+  /** Only meaningful while magic_colors is on — see applyAppearance.ts. */
+  dynamic_background: boolean;
   theme_mode: ThemeMode;
   tint_color: string;
   opacity: number;
