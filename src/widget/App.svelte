@@ -164,6 +164,8 @@
 
   .widget {
     position: relative;
+    display: flex;
+    flex-direction: column;
     font-family: system-ui, sans-serif;
     color: var(--discify-text-primary, #fff);
     background: var(--discify-bg, rgba(20, 20, 24, 0.96));

@@ -78,6 +78,7 @@
     align-items: center;
     gap: 6px;
     margin-top: 6px;
+    flex-shrink: 0;
   }
 
   .icon-btn {
