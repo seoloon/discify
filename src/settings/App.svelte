@@ -1,35 +1,21 @@
 <script lang="ts">
-  import AuthPanel from "../features/auth/AuthPanel.svelte";
-  import WindowBehaviorPanel from "../features/widget/WindowBehaviorPanel.svelte";
-  import CustomizationPanel from "../features/appearance/CustomizationPanel.svelte";
+  import SettingsShell from "../features/settings/SettingsShell.svelte";
 </script>
 
-<main class="settings">
-  <h1>Discify — Paramètres</h1>
-  <AuthPanel />
-  <CustomizationPanel />
-  <WindowBehaviorPanel />
-</main>
+<SettingsShell />
 
 <style>
   :global(html),
   :global(body) {
     margin: 0;
+    height: 100%;
     font-family: system-ui, sans-serif;
     background: #0d0d11;
     color: #f2f2f5;
+    overflow: hidden;
   }
 
-  .settings {
-    padding: 24px;
-    max-width: 640px;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-
-  h1 {
-    font-size: 1.3rem;
-    margin: 0;
+  :global(#app) {
+    height: 100%;
   }
 </style>
