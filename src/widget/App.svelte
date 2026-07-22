@@ -95,6 +95,21 @@
     if (e.button !== 0) return;
     e.stopPropagation();
 
+    // Capture the target and set pointer capture synchronously, before any
+    // `await` — `e.currentTarget` is nulled out by the browser once the
+    // event finishes dispatching, so using it after an `await` silently
+    // fails (throws, uncaught, inside this async handler). That left
+    // resizeState assigned below but pointer capture never actually
+    // established: the corner div stopped receiving pointermove the
+    // instant the cursor moved off its 14px hit box, so pointerup never
+    // fired either, and resizeState stayed a stale "zombie" — reawakened by
+    // any later stray pointermove over that corner (e.g. just hovering it
+    // again) using the old anchor, snapping the window back and distorting
+    // its size. The existing move-drag above avoids this same trap by
+    // capturing on the stable `rootEl` reference instead of `e.currentTarget`.
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+
     const win = getCurrentWindow();
     const pos = await win.outerPosition();
     const dpr = window.devicePixelRatio || 1;
@@ -117,7 +132,6 @@
       dpr,
       lastScale: windowStore.sizeScale,
     };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
   function handleResizePointerMove(e: PointerEvent) {
