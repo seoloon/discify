@@ -13,12 +13,12 @@
 </script>
 
 <div class="discord">
-  <div class="active-indicator" aria-hidden="true"></div>
   <div class="header">
     <span class="wordmark">Discify</span>
     <EqualizerBars active={playerStore.status === "playing"} count={4} height={13} />
   </div>
   <div class="body">
+    <div class="active-indicator" aria-hidden="true"></div>
     <div class="art-col">
       <AlbumArt size={62} radius={12} />
       <span class="chrome-pill" aria-hidden="true"></span>
@@ -40,7 +40,6 @@
 
 <style>
   .discord {
-    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -49,17 +48,6 @@
     border-radius: 12px;
     padding: 10px 14px 10px 18px;
     box-sizing: border-box;
-  }
-
-  .active-indicator {
-    position: absolute;
-    left: 6px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 4px;
-    height: 40%;
-    border-radius: 4px;
-    background: #fff;
   }
 
   .header {
@@ -77,10 +65,24 @@
   }
 
   .body {
+    position: relative;
     display: flex;
     gap: 12px;
     flex: 1;
     min-height: 0;
+  }
+
+  /* Positioned against .body (the cover + text row) rather than the whole
+     card, so it spans exactly the cover's height instead of drifting toward
+     the header above whenever the header's own height changes. */
+  .active-indicator {
+    position: absolute;
+    left: -12px;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border-radius: 4px;
+    background: #fff;
   }
 
   .art-col {

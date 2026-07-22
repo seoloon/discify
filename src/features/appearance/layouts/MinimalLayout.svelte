@@ -29,7 +29,11 @@
     height: 100%;
     background: color-mix(in srgb, var(--discify-text-primary, #fff) 10%, transparent);
     border-radius: 999px;
-    padding: 0 14px 0 6px;
+    /* Cover is sized to exactly fill the pill's height (34px art in a 34px
+       capsule), so its circle is concentric with the pill's own end-cap
+       curve only with zero left inset — any left padding here throws that
+       nesting off and the circle visibly cuts into the rounded corner. */
+    padding: 0 14px 0 0;
   }
 
   .label {

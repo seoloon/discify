@@ -13,7 +13,7 @@
 
 <div class="gallery">
   <div class="art-row">
-    <AlbumArt size={196} radius={16} />
+    <AlbumArt fit="width" radius={16} />
   </div>
   <div class="panel info-panel">
     <div class="clip title" use:marqueeClip><span>{track?.name ?? ""}</span></div>

@@ -2,7 +2,11 @@
   import { playerStore } from "../../stores/playerStore.svelte";
   import { appearanceStore } from "../../stores/appearanceStore.svelte";
 
-  let { size = 48, radius }: { size?: number; radius?: number } = $props();
+  let {
+    size,
+    radius,
+    fit,
+  }: { size?: number; radius?: number; fit?: "width" | "height" } = $props();
 
   let track = $derived(playerStore.raw?.item ?? null);
   let albumArt = $derived(track?.album.images[0]?.url ?? null);
@@ -18,7 +22,9 @@
     class:vinyl={coverShape === "vinyl"}
     class:canvas={coverShape === "canvas"}
     class:spinning={coverShape === "vinyl" && playerStore.status === "playing"}
-    style={`--art-size: ${size}px; ${radius !== undefined ? `--art-radius: ${radius}px;` : ""}`}
+    class:fit-width={fit === "width"}
+    class:fit-height={fit === "height"}
+    style={`${size !== undefined ? `--art-size: ${size}px;` : ""} ${radius !== undefined ? `--art-radius: ${radius}px;` : ""}`}
   >
     {#if albumArt}
       <img src={albumArt} alt="" draggable="false" />
@@ -30,14 +36,32 @@
 
 <style>
   .art {
-    width: var(--art-size, 48px);
-    height: var(--art-size, 48px);
     flex-shrink: 0;
     border-radius: var(--art-radius, 6px);
     overflow: hidden;
     transition:
       box-shadow 0.25s ease,
       border-radius 0.25s ease;
+  }
+
+  .art:not(.fit-width):not(.fit-height) {
+    width: var(--art-size, 48px);
+    height: var(--art-size, 48px);
+  }
+
+  /* Fill the row's cross axis instead of a fixed pixel size, so the cover's
+     rendered size always matches a sibling element (e.g. the text column)
+     rather than an arbitrary constant that can drift out of sync with it. */
+  .art.fit-width {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .art.fit-height {
+    width: auto;
+    height: 100%;
+    aspect-ratio: 1;
   }
 
   .art.canvas {

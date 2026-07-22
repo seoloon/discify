@@ -22,7 +22,7 @@
     <EqualizerBars active={playerStore.status === "playing"} count={4} height={12} />
   </div>
   <div class="content">
-    <AlbumArt size={64} radius={10} />
+    <AlbumArt fit="height" radius={10} />
     <div class="info">
       <div class="clip title" use:marqueeClip><span>{track?.name ?? ""}</span></div>
       <div class="clip artist" use:marqueeClip><span>{artistNames}</span></div>
@@ -81,7 +81,11 @@
 
   .content {
     display: flex;
-    align-items: center;
+    /* Stretch, not center — .content has a definite height here (flex:1
+       against the .macos column's own fixed height), so this makes the
+       cover (fit="height") exactly match the .info column's height instead
+       of the two being independently sized and merely centered together. */
+    align-items: stretch;
     gap: 12px;
     padding: 10px 14px;
     flex: 1;
@@ -93,6 +97,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 4px;
   }
 

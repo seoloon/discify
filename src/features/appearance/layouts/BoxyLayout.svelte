@@ -42,6 +42,10 @@
 
   .row {
     display: flex;
+    /* Fixed-size cover vs. content-sized text stack — center them on the
+       same axis instead of the default stretch, which pins the cover to
+       the top of the row while the panels stack expands past it. */
+    align-items: center;
     gap: 10px;
     flex: 1;
     min-height: 0;

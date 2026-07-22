@@ -33,7 +33,10 @@
 <style>
   .compact {
     display: flex;
-    align-items: stretch;
+    /* Album art is a fixed size while the text panels size to their content —
+       centering keeps the cover vertically level with both panels instead of
+       stretch pinning it to the top of a taller row. */
+    align-items: center;
     gap: 10px;
     height: 100%;
   }
