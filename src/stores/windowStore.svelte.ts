@@ -81,6 +81,10 @@ function createWindowStore() {
     await windowService.setWidgetLaunchWithSpotify(value);
   }
 
+  async function reloadWidget() {
+    await windowService.reloadWidget();
+  }
+
   return {
     get locked() {
       return locked;
@@ -112,6 +116,7 @@ function createWindowStore() {
     setHideOnPause,
     setHideOnPauseDelay,
     setLaunchWithSpotify,
+    reloadWidget,
   };
 }
 

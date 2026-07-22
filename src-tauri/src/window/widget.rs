@@ -164,3 +164,16 @@ pub fn set_size(window: &WebviewWindow, width: f64, height: f64) -> AppResult<()
         .set_size(tauri::Size::Logical(tauri::LogicalSize { width, height }))
         .map_err(to_err)
 }
+
+/// Manual recovery button for "the widget disappeared" — brings it back on
+/// screen (falling back to a centered position if its last saved spot no
+/// longer lies on any connected monitor, same as `init`), shows/focuses it,
+/// and reloads the page in case it's stuck in a bad render state rather than
+/// just hidden.
+pub fn reload(app: &AppHandle, window: &WebviewWindow) -> AppResult<()> {
+    let _ = position::restore(app, window);
+    window.show().map_err(to_err)?;
+    window.set_focus().map_err(to_err)?;
+    window.eval("location.reload()").map_err(to_err)?;
+    Ok(())
+}

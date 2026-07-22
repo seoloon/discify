@@ -36,3 +36,7 @@ export async function setWidgetLaunchWithSpotify(enabled: boolean): Promise<void
 export async function setWidgetSize(width: number, height: number): Promise<void> {
   return invoke("set_widget_size", { width, height });
 }
+
+export async function reloadWidget(): Promise<void> {
+  return invoke("reload_widget");
+}

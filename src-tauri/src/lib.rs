@@ -76,6 +76,7 @@ pub fn run() {
             commands::set_widget_hide_on_pause_delay,
             commands::set_widget_launch_with_spotify,
             commands::set_widget_size,
+            commands::reload_widget,
             commands::get_album_palette,
             commands::get_appearance,
             commands::set_player_layout,

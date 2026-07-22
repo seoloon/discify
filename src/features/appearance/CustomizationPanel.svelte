@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { appearanceStore } from "../../stores/appearanceStore.svelte";
+  import { windowStore } from "../../stores/windowStore.svelte";
   import { LAYOUTS } from "./layouts";
   import LayoutThumbnail from "./LayoutThumbnail.svelte";
   import CoverShapeThumbnail from "./CoverShapeThumbnail.svelte";
@@ -9,6 +10,14 @@
   onMount(() => {
     void appearanceStore.init();
   });
+
+  let reloaded = $state(false);
+
+  async function handleReloadWidget() {
+    await windowStore.reloadWidget();
+    reloaded = true;
+    setTimeout(() => (reloaded = false), 1500);
+  }
 
   const coverShapes = [
     { id: "square", name: "Carrée" },
@@ -163,6 +172,16 @@
       <span class="value">{opacityPercent}%</span>
     </label>
   </div>
+
+  <div class="block">
+    <h3>Dépannage</h3>
+    <p class="label" style="text-transform: none; letter-spacing: normal; font-size: 0.78rem;">
+      Si le widget disparaît sans raison apparente, ce bouton le réaffiche et le recharge.
+    </p>
+    <button class="reload-btn" onclick={handleReloadWidget}>
+      {reloaded ? "Rechargé ✓" : "Recharger le widget"}
+    </button>
+  </div>
 </section>
 
 <style>
@@ -303,5 +322,21 @@
     text-align: right;
     color: #9a9aa5;
     font-size: 0.78rem;
+  }
+
+  .reload-btn {
+    align-self: flex-start;
+    background: #1c1c22;
+    color: #f2f2f5;
+    border: 1px solid #2c2c34;
+    border-radius: 8px;
+    padding: 0.5rem 0.9rem;
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+
+  .reload-btn:hover {
+    border-color: #a855f7;
   }
 </style>

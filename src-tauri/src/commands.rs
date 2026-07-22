@@ -174,6 +174,12 @@ pub fn set_widget_size(app: AppHandle, width: f64, height: f64) -> AppResult<()>
 }
 
 #[tauri::command]
+pub fn reload_widget(app: AppHandle) -> AppResult<()> {
+    let window = require_widget_window(&app)?;
+    widget::reload(&app, &window)
+}
+
+#[tauri::command]
 pub async fn get_album_palette(image_url: String) -> AppResult<Palette> {
     palette::extract(&image_url).await
 }
