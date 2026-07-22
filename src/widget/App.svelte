@@ -13,6 +13,13 @@
 
   let rootEl: HTMLElement;
 
+  // Mirrors storage::settings::SIZE_SCALE_RANGE on the backend.
+  const SIZE_SCALE_MIN = 0.75;
+  const SIZE_SCALE_MAX = 1.75;
+
+  type Corner = "nw" | "ne" | "sw" | "se";
+  const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
+
   // Dragging is implemented entirely ourselves (pointer capture + explicit
   // setPosition calls) instead of relying on Tauri's built-in
   // data-tauri-drag-region/start_dragging, which invokes the OS's native
@@ -65,6 +72,91 @@
     }
   }
 
+  // Corner resize: uniform scale only, no independent-axis edge resize —
+  // stretching a single dimension would distort a layout preset's fixed
+  // proportions (album art size, panel ratios, etc). Grabbing a corner
+  // scales from the *opposite* corner, which stays visually fixed, exactly
+  // like the move-drag above: pointer capture + explicit setPosition/
+  // setSize calls, no native OS resize involved (disabled entirely, see
+  // tauri.conf.json + window/widget.rs::init).
+  let resizeState: {
+    corner: Corner;
+    anchorPhysX: number;
+    anchorPhysY: number;
+    baseLogicalWidth: number;
+    baseLogicalHeight: number;
+    basePhysDiagonal: number;
+    dpr: number;
+    lastScale: number;
+  } | null = null;
+
+  async function handleResizePointerDown(e: PointerEvent, corner: Corner) {
+    if (windowStore.locked || !windowStore.resizable) return;
+    if (e.button !== 0) return;
+    e.stopPropagation();
+
+    const win = getCurrentWindow();
+    const pos = await win.outerPosition();
+    const dpr = window.devicePixelRatio || 1;
+    const baseLogicalWidth = layout.windowSize.width;
+    const baseLogicalHeight = layout.windowSize.height;
+    const basePhysWidth = baseLogicalWidth * dpr * windowStore.sizeScale;
+    const basePhysHeight = baseLogicalHeight * dpr * windowStore.sizeScale;
+
+    // The anchor is the corner opposite the one grabbed — it must stay put.
+    const anchorPhysX = corner === "nw" || corner === "sw" ? pos.x + basePhysWidth : pos.x;
+    const anchorPhysY = corner === "nw" || corner === "ne" ? pos.y + basePhysHeight : pos.y;
+
+    resizeState = {
+      corner,
+      anchorPhysX,
+      anchorPhysY,
+      baseLogicalWidth,
+      baseLogicalHeight,
+      basePhysDiagonal: Math.hypot(baseLogicalWidth * dpr, baseLogicalHeight * dpr),
+      dpr,
+      lastScale: windowStore.sizeScale,
+    };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function handleResizePointerMove(e: PointerEvent) {
+    if (!resizeState) return;
+    const { corner, anchorPhysX, anchorPhysY, baseLogicalWidth, baseLogicalHeight, basePhysDiagonal, dpr } =
+      resizeState;
+
+    const pointerPhysX = e.screenX * dpr;
+    const pointerPhysY = e.screenY * dpr;
+    const distance = Math.hypot(pointerPhysX - anchorPhysX, pointerPhysY - anchorPhysY);
+    const scale = Math.min(SIZE_SCALE_MAX, Math.max(SIZE_SCALE_MIN, distance / basePhysDiagonal));
+    resizeState.lastScale = scale;
+
+    const newLogicalWidth = Math.round(baseLogicalWidth * scale);
+    const newLogicalHeight = Math.round(baseLogicalHeight * scale);
+    const newPhysWidth = newLogicalWidth * dpr;
+    const newPhysHeight = newLogicalHeight * dpr;
+
+    const newX = corner === "nw" || corner === "sw" ? anchorPhysX - newPhysWidth : anchorPhysX;
+    const newY = corner === "nw" || corner === "ne" ? anchorPhysY - newPhysHeight : anchorPhysY;
+
+    void getCurrentWindow().setPosition(new PhysicalPosition(Math.round(newX), Math.round(newY)));
+    setWidgetSize(newLogicalWidth, newLogicalHeight).catch((e) => {
+      console.error("Échec du redimensionnement du widget :", e);
+    });
+  }
+
+  function handleResizePointerUp(e: PointerEvent) {
+    if (!resizeState) return;
+    const finalScale = resizeState.lastScale;
+    resizeState = null;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // capture may already be released (e.g. pointercancel fired first)
+    }
+    void windowStore.setSizeScale(finalScale);
+  }
+
   let appearance = $derived(appearanceStore.settings);
   let layout = $derived(appearanceStore.layout);
   // macOS/Shell/Discord layouts render their own full-bleed card (window
@@ -82,14 +174,20 @@
   });
 
   // The window otherwise stays stuck at whatever size it happened to be —
-  // resize it to fit whenever the layout template changes.
-  let lastLayoutId: string | null = null;
+  // resize it to fit whenever the layout template changes, or once the
+  // persisted size scale finishes loading (it starts at 1 and is corrected
+  // shortly after mount by windowStore.init()).
+  let lastAppliedKey: string | null = null;
   $effect(() => {
-    if (layout.id !== lastLayoutId) {
-      lastLayoutId = layout.id;
-      setWidgetSize(layout.windowSize.width, layout.windowSize.height).catch((e) => {
-        console.error("Échec du redimensionnement du widget :", e);
-      });
+    const scale = windowStore.sizeScale;
+    const key = `${layout.id}:${scale}`;
+    if (key !== lastAppliedKey) {
+      lastAppliedKey = key;
+      setWidgetSize(Math.round(layout.windowSize.width * scale), Math.round(layout.windowSize.height * scale)).catch(
+        (e) => {
+          console.error("Échec du redimensionnement du widget :", e);
+        },
+      );
     }
   });
 
@@ -133,6 +231,22 @@
   onpointerup={handlePointerUp}
   onpointercancel={handlePointerUp}
 >
+  {#if windowStore.resizable && !windowStore.locked}
+    {#each CORNERS as corner (corner)}
+      <!-- Mouse-only drag handle, same rationale as the whole-widget
+           drag-to-move above: no sensible ARIA role or keyboard equivalent
+           for a pointer-based corner resize. -->
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="resize-handle {corner}"
+        onpointerdown={(e) => handleResizePointerDown(e, corner)}
+        onpointermove={handleResizePointerMove}
+        onpointerup={handleResizePointerUp}
+        onpointercancel={handleResizePointerUp}
+      ></div>
+    {/each}
+  {/if}
+
   {#if playerStore.controlError}
     <button class="error-banner" onclick={copyAndDismissError} title="Cliquer pour copier, puis fermer">
       <span class="error-text">{playerStore.controlError}</span>
@@ -207,6 +321,38 @@
   .hint.error {
     color: #ff8a8a;
     opacity: 0.9;
+  }
+
+  .resize-handle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    z-index: 10;
+    touch-action: none;
+  }
+
+  .resize-handle.nw {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
+
+  .resize-handle.ne {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
+
+  .resize-handle.sw {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+  }
+
+  .resize-handle.se {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
   }
 
   .error-banner {

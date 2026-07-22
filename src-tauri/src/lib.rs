@@ -67,6 +67,7 @@ pub fn run() {
             commands::set_widget_locked,
             commands::set_widget_click_through,
             commands::set_widget_resizable,
+            commands::set_widget_size_scale,
             commands::set_widget_hide_on_pause,
             commands::set_widget_hide_on_pause_delay,
             commands::set_widget_size,

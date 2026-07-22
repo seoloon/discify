@@ -122,8 +122,17 @@ pub struct WindowSettings {
     /// Mouse events pass through the widget to whatever is behind it.
     #[serde(default)]
     pub click_through: bool,
+    /// Gates the widget's custom corner-drag resize handles (see
+    /// `window/widget.rs`). The OS's own native resize is always off — an
+    /// independent-axis edge resize would distort a layout preset's fixed
+    /// proportions, so resizing only ever happens uniformly from a corner.
     #[serde(default = "default_resizable")]
     pub resizable: bool,
+    /// Uniform scale applied to the active layout's base `windowSize`
+    /// (see `layouts.ts`), set by dragging a corner handle. Clamped to
+    /// `SIZE_SCALE_RANGE` on every write.
+    #[serde(default = "default_size_scale")]
+    pub size_scale: f64,
     /// Automatically hide the widget a while after playback pauses, and
     /// show it again once playback resumes.
     #[serde(default)]
@@ -134,6 +143,13 @@ pub struct WindowSettings {
 
 fn default_resizable() -> bool {
     true
+}
+
+/// Inclusive bounds a persisted `size_scale` is clamped to.
+pub const SIZE_SCALE_RANGE: (f64, f64) = (0.75, 1.75);
+
+fn default_size_scale() -> f64 {
+    1.0
 }
 
 fn default_hide_on_pause_delay() -> u32 {
@@ -147,6 +163,7 @@ impl Default for WindowSettings {
             locked: false,
             click_through: false,
             resizable: true,
+            size_scale: default_size_scale(),
             hide_on_pause: false,
             hide_on_pause_delay_seconds: default_hide_on_pause_delay(),
         }

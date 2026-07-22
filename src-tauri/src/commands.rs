@@ -144,8 +144,12 @@ pub fn set_widget_click_through(app: AppHandle, enabled: bool) -> AppResult<()> 
 
 #[tauri::command]
 pub fn set_widget_resizable(app: AppHandle, enabled: bool) -> AppResult<()> {
-    let window = require_widget_window(&app)?;
-    widget::set_resizable(&app, &window, enabled)
+    widget::set_resizable(&app, enabled)
+}
+
+#[tauri::command]
+pub fn set_widget_size_scale(app: AppHandle, scale: f64) -> AppResult<()> {
+    widget::set_size_scale(&app, scale)
 }
 
 #[tauri::command]

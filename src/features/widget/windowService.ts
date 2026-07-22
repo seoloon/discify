@@ -17,6 +17,10 @@ export async function setWidgetResizable(enabled: boolean): Promise<void> {
   return invoke("set_widget_resizable", { enabled });
 }
 
+export async function setWidgetSizeScale(scale: number): Promise<void> {
+  return invoke("set_widget_size_scale", { scale });
+}
+
 export async function setWidgetHideOnPause(enabled: boolean): Promise<void> {
   return invoke("set_widget_hide_on_pause", { enabled });
 }

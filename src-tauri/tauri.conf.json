@@ -19,7 +19,7 @@
         "height": 96,
         "minWidth": 180,
         "minHeight": 40,
-        "resizable": true,
+        "resizable": false,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": true,

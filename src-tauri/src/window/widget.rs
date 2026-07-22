@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, WebviewWindow, WindowEvent};
 
 use crate::errors::{AppError, AppResult};
-use crate::storage::settings::{self, WindowSettings};
+use crate::storage::settings::{self, WindowSettings, SIZE_SCALE_RANGE};
 use crate::window::position;
 
 /// Emitted whenever lock/click-through/resizable changes, so both windows
@@ -25,7 +25,11 @@ pub fn init(app: &AppHandle, window: &WebviewWindow) -> AppResult<()> {
     let _ = position::restore(app, window);
 
     let loaded = settings::load(app)?;
-    window.set_resizable(loaded.window.resizable).map_err(to_err)?;
+    // The OS's native resize is always off: an independent-axis edge
+    // resize would distort a layout preset's fixed proportions. Resizing
+    // only ever happens through our own corner-drag handles (App.svelte),
+    // gated by `loaded.window.resizable` on the frontend side.
+    window.set_resizable(false).map_err(to_err)?;
     window
         .set_ignore_cursor_events(loaded.window.click_through)
         .map_err(to_err)?;
@@ -73,10 +77,24 @@ pub fn set_click_through(app: &AppHandle, window: &WebviewWindow, enabled: bool)
     Ok(())
 }
 
-pub fn set_resizable(app: &AppHandle, window: &WebviewWindow, enabled: bool) -> AppResult<()> {
-    window.set_resizable(enabled).map_err(to_err)?;
+/// Toggles the frontend's corner-drag resize handles. Does not touch the
+/// OS-level `resizable` flag — that's permanently `false` (see `init`).
+pub fn set_resizable(app: &AppHandle, enabled: bool) -> AppResult<()> {
     let mut current = settings::load(app)?;
     current.window.resizable = enabled;
+    settings::save(app, &current)?;
+    emit_behavior(app, &current.window);
+    Ok(())
+}
+
+/// Persists the uniform size scale set by dragging a corner handle. The
+/// frontend applies the live size during the drag itself (see
+/// `App.svelte`); this just clamps and saves the final value so it
+/// survives layout switches and restarts.
+pub fn set_size_scale(app: &AppHandle, scale: f64) -> AppResult<()> {
+    let clamped = scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1);
+    let mut current = settings::load(app)?;
+    current.window.size_scale = clamped;
     settings::save(app, &current)?;
     emit_behavior(app, &current.window);
     Ok(())

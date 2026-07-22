@@ -8,6 +8,7 @@ export interface WindowSettings {
   locked: boolean;
   click_through: boolean;
   resizable: boolean;
+  size_scale: number;
   hide_on_pause: boolean;
   hide_on_pause_delay_seconds: number;
 }
