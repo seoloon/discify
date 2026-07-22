@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { windowStore } from "../../stores/windowStore.svelte";
+  import ToggleSwitch from "../settings/ToggleSwitch.svelte";
 
   onMount(() => {
     void windowStore.init();
@@ -10,32 +11,25 @@
 <section class="panel">
   <h2>Comportement de la fenêtre</h2>
 
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={windowStore.locked}
-      onchange={(e) => windowStore.setLocked((e.target as HTMLInputElement).checked)}
-    />
-    Verrouiller le widget (empêche de le déplacer accidentellement)
-  </label>
+  <ToggleSwitch
+    title="Verrouiller le widget"
+    desc="Empêche de le déplacer accidentellement."
+    checked={windowStore.locked}
+    onchange={(v) => windowStore.setLocked(v)}
+  />
 
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={windowStore.clickThrough}
-      onchange={(e) => windowStore.setClickThrough((e.target as HTMLInputElement).checked)}
-    />
-    Click-through (les clics traversent le widget)
-  </label>
+  <ToggleSwitch
+    title="Click-through"
+    desc="Les clics traversent le widget."
+    checked={windowStore.clickThrough}
+    onchange={(v) => windowStore.setClickThrough(v)}
+  />
 
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={windowStore.resizable}
-      onchange={(e) => windowStore.setResizable((e.target as HTMLInputElement).checked)}
-    />
-    Autoriser le redimensionnement
-  </label>
+  <ToggleSwitch
+    title="Autoriser le redimensionnement"
+    checked={windowStore.resizable}
+    onchange={(v) => windowStore.setResizable(v)}
+  />
 
   {#if windowStore.resizable && windowStore.sizeScale !== 1}
     <button class="reset-size" onclick={() => windowStore.setSizeScale(1)}>
@@ -43,14 +37,11 @@
     </button>
   {/if}
 
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={windowStore.hideOnPause}
-      onchange={(e) => windowStore.setHideOnPause((e.target as HTMLInputElement).checked)}
-    />
-    Masquer automatiquement le widget en pause
-  </label>
+  <ToggleSwitch
+    title="Masquer automatiquement le widget en pause"
+    checked={windowStore.hideOnPause}
+    onchange={(v) => windowStore.setHideOnPause(v)}
+  />
 
   {#if windowStore.hideOnPause}
     <label class="delay-row">
@@ -67,14 +58,11 @@
     </label>
   {/if}
 
-  <label class="toggle-row">
-    <input
-      type="checkbox"
-      checked={windowStore.launchWithSpotify}
-      onchange={(e) => windowStore.setLaunchWithSpotify((e.target as HTMLInputElement).checked)}
-    />
-    Lancer avec Spotify
-  </label>
+  <ToggleSwitch
+    title="Lancer avec Spotify"
+    checked={windowStore.launchWithSpotify}
+    onchange={(v) => windowStore.setLaunchWithSpotify(v)}
+  />
 
   {#if windowStore.launchWithSpotify}
     <p class="hint">
@@ -104,14 +92,6 @@
   h2 {
     margin: 0;
     font-size: 1.1rem;
-  }
-
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.9rem;
-    cursor: pointer;
   }
 
   .reset-size {
@@ -159,6 +139,6 @@
   }
 
   input[type="range"] {
-    accent-color: #1db954;
+    accent-color: #a855f7;
   }
 </style>
