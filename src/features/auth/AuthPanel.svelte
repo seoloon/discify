@@ -167,7 +167,7 @@
   button.link {
     background: none;
     border: none;
-    color: #1db954;
+    color: #c084fc;
     text-decoration: underline;
     padding: 0;
     font: inherit;
