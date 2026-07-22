@@ -16,21 +16,25 @@ export const LAYOUTS: LayoutDefinition[] = [
     name: "Compact",
     description: "Pochette, titre/artiste et progression sur une ligne.",
     showControls: true,
-    windowSize: { width: 360, height: 142 },
+    // Height trimmed by the ~32px PlayerControls used to occupy (its 26px
+    // tall primary button + 6px margin-top) — controls aren't rendered in
+    // the widget for now, so keeping the old height left a disproportionate
+    // gap at the bottom.
+    windowSize: { width: 360, height: 110 },
   },
   {
     id: "boxy",
     name: "Boxy",
     description: "Pochette large, blocs distincts, barre pleine largeur.",
     showControls: true,
-    windowSize: { width: 340, height: 202 },
+    windowSize: { width: 340, height: 170 },
   },
   {
     id: "gallery",
     name: "Gallery",
     description: "Grande pochette carrée, texte minimal en dessous.",
     showControls: true,
-    windowSize: { width: 240, height: 382 },
+    windowSize: { width: 240, height: 350 },
   },
   {
     id: "minimal",

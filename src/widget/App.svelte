@@ -9,7 +9,6 @@
   import { applyAppearance } from "../features/appearance/applyAppearance";
   import { setWidgetSize } from "../features/widget/windowService";
   import NowPlaying from "../features/player/NowPlaying.svelte";
-  import PlayerControls from "../features/player/PlayerControls.svelte";
 
   let rootEl: HTMLElement;
 
@@ -297,9 +296,6 @@
 
     {#if playerStore.status === "playing" || playerStore.status === "paused"}
       <NowPlaying />
-      {#if layout.showControls}
-        <PlayerControls />
-      {/if}
     {:else if playerStore.status === "idle"}
       <p class="hint">Aucune lecture en cours sur Spotify.</p>
     {:else if playerStore.status === "error"}
