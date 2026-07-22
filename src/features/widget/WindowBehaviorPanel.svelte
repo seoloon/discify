@@ -37,6 +37,12 @@
     Autoriser le redimensionnement
   </label>
 
+  {#if windowStore.resizable && windowStore.sizeScale !== 1}
+    <button class="reset-size" onclick={() => windowStore.setSizeScale(1)}>
+      Réinitialiser la taille ({Math.round(windowStore.sizeScale * 100)}% → 100%)
+    </button>
+  {/if}
+
   <label class="toggle-row">
     <input
       type="checkbox"
@@ -88,6 +94,23 @@
     gap: 0.5rem;
     font-size: 0.9rem;
     cursor: pointer;
+  }
+
+  .reset-size {
+    align-self: flex-start;
+    margin-left: 1.5rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    border: none;
+    font: inherit;
+    font-size: 0.8rem;
+    padding: 0.3rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  .reset-size:hover {
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .delay-row {

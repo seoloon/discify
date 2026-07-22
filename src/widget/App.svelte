@@ -144,6 +144,7 @@
     const distance = Math.hypot(pointerPhysX - anchorPhysX, pointerPhysY - anchorPhysY);
     const scale = Math.min(SIZE_SCALE_MAX, Math.max(SIZE_SCALE_MIN, distance / basePhysDiagonal));
     resizeState.lastScale = scale;
+    liveSizeScale = scale;
 
     const newLogicalWidth = Math.round(baseLogicalWidth * scale);
     const newLogicalHeight = Math.round(baseLogicalHeight * scale);
@@ -168,8 +169,17 @@
     } catch {
       // capture may already be released (e.g. pointercancel fired first)
     }
+    liveSizeScale = null;
     void windowStore.setSizeScale(finalScale);
   }
+
+  // During a drag, the window is resized live (above) but windowStore.sizeScale
+  // only updates once the drag ends and the final value is persisted — without
+  // this, the visual transform (effectiveScale below) would lag a whole drag
+  // behind the actual window size. Mirrors resizeState.lastScale live, cleared
+  // back to null on release so the persisted store value takes back over.
+  let liveSizeScale = $state<number | null>(null);
+  let effectiveScale = $derived(liveSizeScale ?? windowStore.sizeScale);
 
   let appearance = $derived(appearanceStore.settings);
   let layout = $derived(appearanceStore.layout);
@@ -237,9 +247,8 @@
 
 <main
   bind:this={rootEl}
-  class="widget"
+  class="viewport"
   class:locked={windowStore.locked}
-  class:chrome={isChromeLayout}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
@@ -261,25 +270,44 @@
     {/each}
   {/if}
 
-  {#if playerStore.controlError}
-    <button class="error-banner" onclick={copyAndDismissError} title="Cliquer pour copier, puis fermer">
-      <span class="error-text">{playerStore.controlError}</span>
-      <span class="error-action">{copiedError ? "Copié ✓" : "Copier ✕"}</span>
-    </button>
-  {/if}
-
-  {#if playerStore.status === "playing" || playerStore.status === "paused"}
-    <NowPlaying />
-    {#if layout.showControls}
-      <PlayerControls />
+  <!--
+    Fixed at the layout's *native* pixel size and scaled visually via
+    `transform` — never resized/reflowed by CSS itself. A resize that instead
+    let the window grow and relied on flexbox to redistribute the extra space
+    only stretched whatever happened to have flex-grow (usually nothing),
+    leaving dead blank gaps and fixed-px elements (album art, fonts, padding)
+    unchanged — "half-working" resize, width looking fine (stretches via
+    align-items:stretch) while height visibly didn't. A transform scales
+    every pixel of the preset uniformly, so the preset's exact look is
+    preserved at any size — this IS the "locked ratio" the corner-resize
+    feature is for. The actual OS window is still resized to
+    nativeSize*scale (below/effect) so this transformed box exactly fills it.
+  -->
+  <div
+    class="widget"
+    class:chrome={isChromeLayout}
+    style={`width: ${layout.windowSize.width}px; height: ${layout.windowSize.height}px; transform: scale(${effectiveScale});`}
+  >
+    {#if playerStore.controlError}
+      <button class="error-banner" onclick={copyAndDismissError} title="Cliquer pour copier, puis fermer">
+        <span class="error-text">{playerStore.controlError}</span>
+        <span class="error-action">{copiedError ? "Copié ✓" : "Copier ✕"}</span>
+      </button>
     {/if}
-  {:else if playerStore.status === "idle"}
-    <p class="hint">Aucune lecture en cours sur Spotify.</p>
-  {:else if playerStore.status === "error"}
-    <p class="hint error">{playerStore.errorMessage}</p>
-  {:else}
-    <p class="hint">En attente de connexion Spotify…</p>
-  {/if}
+
+    {#if playerStore.status === "playing" || playerStore.status === "paused"}
+      <NowPlaying />
+      {#if layout.showControls}
+        <PlayerControls />
+      {/if}
+    {:else if playerStore.status === "idle"}
+      <p class="hint">Aucune lecture en cours sur Spotify.</p>
+    {:else if playerStore.status === "error"}
+      <p class="hint error">{playerStore.errorMessage}</p>
+    {:else}
+      <p class="hint">En attente de connexion Spotify…</p>
+    {/if}
+  </div>
 </main>
 
 <style>
@@ -290,8 +318,30 @@
     overflow: hidden;
   }
 
-  .widget {
+  .viewport {
     position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .viewport:active {
+    cursor: grabbing;
+  }
+
+  .viewport.locked {
+    cursor: default;
+  }
+
+  .widget {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: top left;
     display: flex;
     flex-direction: column;
     font-family: system-ui, sans-serif;
@@ -300,22 +350,8 @@
     border-radius: 12px;
     padding: 10px 14px;
     box-sizing: border-box;
-    width: 100%;
-    height: 100%;
-    -webkit-user-select: none;
-    user-select: none;
     transition: background-color 0.3s ease;
     overflow: hidden;
-    touch-action: none;
-    cursor: grab;
-  }
-
-  .widget:active {
-    cursor: grabbing;
-  }
-
-  .widget.locked {
-    cursor: default;
   }
 
   .widget.chrome {
