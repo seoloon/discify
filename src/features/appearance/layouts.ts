@@ -63,7 +63,11 @@ export const LAYOUTS: LayoutDefinition[] = [
     name: "Discord",
     description: "Carte façon statut Discord.",
     showControls: false,
-    windowSize: { width: 360, height: 144 },
+    // Tall enough for the 84px cover + gap + chrome-pill (~97px) to actually
+    // fit the body row without overflowing it — at 144 the cover spilled
+    // ~6px past its own box, reading as "everything sinking toward the
+    // bottom".
+    windowSize: { width: 360, height: 168 },
   },
 ];
 

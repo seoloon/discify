@@ -86,9 +86,9 @@
     left: -23px;
     top: 50%;
     transform: translateY(-50%);
-    width: 5px;
-    height: 46%;
-    border-radius: 3px;
+    width: 8px;
+    height: 55%;
+    border-radius: 4px;
     background: #fff;
   }
 
@@ -96,6 +96,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     flex-shrink: 0;
   }
