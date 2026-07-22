@@ -314,8 +314,24 @@
   :global(html),
   :global(body) {
     margin: 0;
+    height: 100%;
     background: transparent;
     overflow: hidden;
+  }
+
+  /* #app (index.html's mount point) needs an explicit height too — a
+     percentage height only resolves against a containing block that itself
+     has a definite height, otherwise it degrades to `auto`. That never
+     mattered before: .widget used to be the top-level element with its
+     actual content in normal flow, so its "auto" height still matched its
+     content. Now .viewport is the top-level element and its only children
+     (.widget, the resize handles) are position:absolute — excluded from
+     normal-flow content sizing — so with an indeterminate ancestor chain,
+     .viewport's height:100% collapsed to 0 and overflow:hidden made
+     everything invisible. */
+  :global(#app) {
+    width: 100%;
+    height: 100%;
   }
 
   .viewport {
