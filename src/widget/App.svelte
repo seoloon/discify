@@ -87,7 +87,9 @@
   $effect(() => {
     if (layout.id !== lastLayoutId) {
       lastLayoutId = layout.id;
-      void setWidgetSize(layout.windowSize.width, layout.windowSize.height);
+      setWidgetSize(layout.windowSize.width, layout.windowSize.height).catch((e) => {
+        console.error("Échec du redimensionnement du widget :", e);
+      });
     }
   });
 

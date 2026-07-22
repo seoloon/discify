@@ -40,7 +40,7 @@
     flex-direction: column;
     height: 100%;
     background: #1b1e26;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
     font-family: "Cascadia Code", "Consolas", "SFMono-Regular", Menlo, monospace;
   }

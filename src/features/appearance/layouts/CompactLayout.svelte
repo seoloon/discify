@@ -41,7 +41,7 @@
   .panel {
     background: color-mix(in srgb, var(--discify-text-primary, #fff) 10%, transparent);
     border-radius: 10px;
-    padding: 8px 12px;
+    padding: 8px 14px;
     display: flex;
     flex-direction: column;
     justify-content: center;
