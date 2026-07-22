@@ -4,6 +4,7 @@
   import { LAYOUTS } from "./layouts";
   import LayoutThumbnail from "./LayoutThumbnail.svelte";
   import CoverShapeThumbnail from "./CoverShapeThumbnail.svelte";
+  import ToggleSwitch from "../settings/ToggleSwitch.svelte";
 
   onMount(() => {
     void appearanceStore.init();
@@ -79,60 +80,38 @@
   <div class="block">
     <h3>Pochette</h3>
 
-    <label class="toggle-row">
-      <span>
-        <span class="toggle-title">Glow de la pochette</span>
-        <span class="toggle-desc">Ajoute une lueur autour de la pochette.</span>
-      </span>
-      <input
-        type="checkbox"
-        checked={appearanceStore.settings.cover_glow}
-        onchange={(e) => appearanceStore.setCoverGlow((e.target as HTMLInputElement).checked)}
-      />
-    </label>
+    <ToggleSwitch
+      title="Glow de la pochette"
+      desc="Ajoute une lueur autour de la pochette."
+      checked={appearanceStore.settings.cover_glow}
+      onchange={(v) => appearanceStore.setCoverGlow(v)}
+    />
 
-    <label class="toggle-row">
-      <span>
-        <span class="toggle-title">Flou d'arrière-plan</span>
-        <span class="toggle-desc">Utilise une version floutée de la pochette en fond.</span>
-      </span>
-      <input
-        type="checkbox"
-        checked={appearanceStore.settings.cover_blur}
-        onchange={(e) => appearanceStore.setCoverBlur((e.target as HTMLInputElement).checked)}
-      />
-    </label>
+    <ToggleSwitch
+      title="Flou d'arrière-plan"
+      desc="Utilise une version floutée de la pochette en fond."
+      checked={appearanceStore.settings.cover_blur}
+      onchange={(v) => appearanceStore.setCoverBlur(v)}
+    />
   </div>
 
   <div class="block">
     <h3>Couleurs</h3>
 
-    <label class="toggle-row">
-      <span>
-        <span class="toggle-title">Couleurs dynamiques</span>
-        <span class="toggle-desc">Extraites automatiquement de la pochette en cours.</span>
-      </span>
-      <input
-        type="checkbox"
-        checked={appearanceStore.settings.magic_colors}
-        onchange={(e) => appearanceStore.setMagicColors((e.target as HTMLInputElement).checked)}
-      />
-    </label>
+    <ToggleSwitch
+      title="Couleurs dynamiques"
+      desc="Extraites automatiquement de la pochette en cours."
+      checked={appearanceStore.settings.magic_colors}
+      onchange={(v) => appearanceStore.setMagicColors(v)}
+    />
 
     {#if appearanceStore.settings.magic_colors}
-      <label class="toggle-row">
-        <span>
-          <span class="toggle-title">Colorer tout le fond</span>
-          <span class="toggle-desc">
-            Désactive pour garder un fond neutre et n'appliquer la couleur dynamique qu'à l'accent.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          checked={appearanceStore.settings.dynamic_background}
-          onchange={(e) => appearanceStore.setDynamicBackground((e.target as HTMLInputElement).checked)}
-        />
-      </label>
+      <ToggleSwitch
+        title="Colorer tout le fond"
+        desc="Désactive pour garder un fond neutre et n'appliquer la couleur dynamique qu'à l'accent."
+        checked={appearanceStore.settings.dynamic_background}
+        onchange={(v) => appearanceStore.setDynamicBackground(v)}
+      />
     {/if}
 
     <p class="label">Thème</p>
@@ -191,9 +170,6 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    background: #131318;
-    border-radius: 14px;
-    padding: 1.25rem 1.5rem 1.5rem;
     color: #f2f2f5;
   }
 
@@ -285,58 +261,6 @@
     border-radius: 999px;
   }
 
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    cursor: pointer;
-  }
-
-  .toggle-title {
-    display: block;
-    font-size: 0.85rem;
-  }
-
-  .toggle-desc {
-    display: block;
-    font-size: 0.72rem;
-    color: #9a9aa5;
-    margin-top: 1px;
-  }
-
-  input[type="checkbox"] {
-    appearance: none;
-    width: 34px;
-    height: 20px;
-    border-radius: 999px;
-    background: #3a3a42;
-    position: relative;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: background 0.15s ease;
-  }
-
-  input[type="checkbox"]::before {
-    content: "";
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-    transition: transform 0.15s ease;
-  }
-
-  input[type="checkbox"]:checked {
-    background: #1db954;
-  }
-
-  input[type="checkbox"]:checked::before {
-    transform: translateX(14px);
-  }
-
   .swatches {
     display: flex;
     align-items: center;
@@ -371,7 +295,7 @@
 
   .slider-row input[type="range"] {
     flex: 1;
-    accent-color: #1db954;
+    accent-color: #a855f7;
   }
 
   .slider-row .value {
