@@ -1,6 +1,7 @@
 <script lang="ts">
   import { playerStore } from "../../../stores/playerStore.svelte";
   import { formatDuration } from "../../player/format";
+  import { marqueeClip } from "../../player/marquee";
 
   const BAR_WIDTH = 26;
 
@@ -27,8 +28,14 @@
       <span class="prompt">root@discify&gt;</span><span class="cmd">./discify</span>
       <span class="flag"> --nowplaying</span>
     </p>
-    <p class="line"><span class="key">Title:</span> {track?.name ?? ""}</p>
-    <p class="line"><span class="key">Artist:</span> {artistNames}</p>
+    <p class="line row">
+      <span class="key">Title:</span>
+      <span class="clip" use:marqueeClip><span>{track?.name ?? ""}</span></span>
+    </p>
+    <p class="line row">
+      <span class="key">Artist:</span>
+      <span class="clip" use:marqueeClip><span>{artistNames}</span></span>
+    </p>
     <p class="line bar">[<span class="filled">{"#".repeat(filled)}</span><span class="empty">{"-".repeat(BAR_WIDTH - filled)}</span>]</p>
     <p class="line times">{formatDuration(progress)} - {formatDuration(duration)}</p>
   </div>
@@ -106,6 +113,58 @@
     color: #f2f2f5;
   }
 
+  .line.row {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+
+  .clip {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .clip span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .clip:not(:global(.is-overflowing)) span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .clip:global(.is-overflowing) span {
+    animation: discify-marquee 6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip:global(.is-overflowing) span {
+      animation: none !important;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      overflow: hidden;
+    }
+  }
+
+  @keyframes discify-marquee {
+    0%,
+    15% {
+      transform: translateX(0);
+    }
+    45%,
+    55% {
+      transform: translateX(var(--marquee-shift, 0));
+    }
+    85%,
+    100% {
+      transform: translateX(0);
+    }
+  }
+
   .prompt {
     color: var(--discify-accent, #e2a355);
     font-weight: 700;
@@ -120,6 +179,7 @@
   }
 
   .key {
+    flex-shrink: 0;
     color: #f2f2f5;
     font-weight: 700;
   }

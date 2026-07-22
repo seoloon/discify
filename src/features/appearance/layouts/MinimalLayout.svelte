@@ -1,5 +1,6 @@
 <script lang="ts">
   import { playerStore } from "../../../stores/playerStore.svelte";
+  import { marqueeClip } from "../../player/marquee";
   import AlbumArt from "../AlbumArt.svelte";
 
   let track = $derived(playerStore.raw?.item ?? null);
@@ -11,11 +12,13 @@
 
 <div class="minimal">
   <AlbumArt size={34} radius={17} />
-  <span class="label" title={`${track?.name ?? ""} — ${artistNames}`}>
-    <span class="title">{track?.name ?? ""}</span>
-    <span class="dot">•</span>
-    <span class="artist">{artistNames}</span>
-  </span>
+  <div class="clip label" use:marqueeClip title={`${track?.name ?? ""} — ${artistNames}`}>
+    <span>
+      <span class="title">{track?.name ?? ""}</span>
+      <span class="dot">•</span>
+      <span class="artist">{artistNames}</span>
+    </span>
+  </div>
   <div class="progress-track">
     <div class="progress-fill" style={`width: ${progressPercent}%`}></div>
   </div>
@@ -41,8 +44,46 @@
     min-width: 40px;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
     font-size: 0.85rem;
+  }
+
+  .label > span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .label:not(:global(.is-overflowing)) > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .label:global(.is-overflowing) > span {
+    animation: discify-marquee 6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .label:global(.is-overflowing) > span {
+      animation: none !important;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      overflow: hidden;
+    }
+  }
+
+  @keyframes discify-marquee {
+    0%,
+    15% {
+      transform: translateX(0);
+    }
+    45%,
+    55% {
+      transform: translateX(var(--marquee-shift, 0));
+    }
+    85%,
+    100% {
+      transform: translateX(0);
+    }
   }
 
   .title {

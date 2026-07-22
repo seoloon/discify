@@ -6,7 +6,16 @@
  */
 export function marqueeClip(node: HTMLElement) {
   function check() {
-    const overflow = node.scrollWidth - node.clientWidth;
+    // Compare the *inner* span's natural width against the outer box, not
+    // node.scrollWidth itself. The "not overflowing yet" CSS state gives the
+    // inner span `max-width: 100%`, which caps its own laid-out box to the
+    // container's width — so node.scrollWidth (driven by that capped child
+    // box) always equals node.clientWidth, and overflow never gets
+    // detected. A child's scrollWidth is unaffected by its own max-width/
+    // overflow, so it still reports the true, untruncated content width.
+    const inner = node.firstElementChild as HTMLElement | null;
+    if (!inner) return;
+    const overflow = inner.scrollWidth - node.clientWidth;
     const overflowing = overflow > 1;
     node.classList.toggle("is-overflowing", overflowing);
     if (overflowing) {
