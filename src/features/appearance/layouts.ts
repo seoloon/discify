@@ -63,7 +63,7 @@ export const LAYOUTS: LayoutDefinition[] = [
     name: "Discord",
     description: "Carte façon statut Discord.",
     showControls: false,
-    windowSize: { width: 320, height: 128 },
+    windowSize: { width: 360, height: 144 },
   },
 ];
 

@@ -15,12 +15,12 @@
 <div class="discord">
   <div class="header">
     <span class="wordmark">Discify</span>
-    <EqualizerBars active={playerStore.status === "playing"} count={4} height={13} />
+    <EqualizerBars active={playerStore.status === "playing"} count={4} height={16} />
   </div>
   <div class="body">
     <div class="active-indicator" aria-hidden="true"></div>
     <div class="art-col">
-      <AlbumArt size={62} radius={12} />
+      <AlbumArt size={84} radius={16} />
       <span class="chrome-pill" aria-hidden="true"></span>
     </div>
     <div class="info">
@@ -45,8 +45,13 @@
     gap: 8px;
     height: 100%;
     background: #2b2d31;
-    border-radius: 12px;
-    padding: 10px 14px 10px 18px;
+    border-radius: 16px;
+    /* Left margin, not padding — leaves room outside the card's own rounded
+       border for .active-indicator to poke out into, matching the reference
+       (the bar visibly overlaps/exceeds the card edge, not sitting flush
+       inside it). */
+    margin-left: 8px;
+    padding: 12px 16px 12px 20px;
     box-sizing: border-box;
   }
 
@@ -59,29 +64,31 @@
   .wordmark {
     font-family: "gg sans", "Poppins", "Nunito", "Segoe UI", sans-serif;
     font-weight: 800;
-    font-size: 1.05rem;
-    letter-spacing: -0.01em;
+    font-size: 1.6rem;
+    letter-spacing: -0.02em;
     color: #dbdee1;
   }
 
   .body {
     position: relative;
     display: flex;
-    gap: 12px;
+    gap: 14px;
     flex: 1;
     min-height: 0;
   }
 
-  /* Positioned against .body (the cover + text row) rather than the whole
-     card, so it spans exactly the cover's height instead of drifting toward
-     the header above whenever the header's own height changes. */
+  /* Positioned against .body (the cover + text row), vertically centered on
+     it rather than spanning its full height — a short pill that pokes past
+     the card's left edge, matching the reference (not a full-height bar
+     flush inside the card). */
   .active-indicator {
     position: absolute;
-    left: -12px;
-    top: 0;
-    bottom: 0;
-    width: 4px;
-    border-radius: 4px;
+    left: -23px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 5px;
+    height: 46%;
+    border-radius: 3px;
     background: #fff;
   }
 
@@ -89,14 +96,14 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
   }
 
   .chrome-pill {
-    width: 34px;
-    height: 4px;
-    border-radius: 2px;
+    width: 46px;
+    height: 5px;
+    border-radius: 3px;
     background: #4a4d54;
   }
 
@@ -154,26 +161,26 @@
   }
 
   .title {
-    font-size: 0.95rem;
-    font-weight: 700;
+    font-size: 1.3rem;
+    font-weight: 800;
     color: var(--discify-text-primary, #fff);
   }
 
   .artist {
-    font-size: 0.8rem;
+    font-size: 1rem;
     color: var(--discify-text-secondary, inherit);
   }
 
   .progress-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 4px;
+    gap: 12px;
+    margin-top: 6px;
   }
 
   .time {
-    font-size: 0.72rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 800;
     color: var(--discify-text-primary, #fff);
     flex-shrink: 0;
   }
@@ -181,23 +188,23 @@
   .progress-track {
     position: relative;
     flex: 1;
-    height: 4px;
-    border-radius: 2px;
+    height: 7px;
+    border-radius: 3.5px;
     background: #4a5568;
   }
 
   .progress-fill {
     height: 100%;
-    border-radius: 2px;
+    border-radius: 3.5px;
     background: var(--discify-accent, #e2a355);
   }
 
   .progress-thumb {
     position: absolute;
     top: 50%;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
+    width: 8px;
+    height: 20px;
+    border-radius: 4px;
     background: #fff;
     transform: translate(-50%, -50%);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
