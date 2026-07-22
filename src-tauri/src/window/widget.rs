@@ -123,8 +123,18 @@ pub fn set_hide_on_pause_delay(app: &AppHandle, seconds: u32) -> AppResult<()> {
 /// from working, so it's logged rather than propagated. Also called once
 /// from `setup()` on startup to reconcile a registration that could have
 /// drifted (e.g. the user removed it via Task Manager's Startup tab).
+///
+/// Guarded by `is_enabled()` so this is idempotent: unconditionally calling
+/// `disable()` when nothing was ever registered fails on Windows (deleting a
+/// registry value that doesn't exist returns "file not found"), which
+/// otherwise logs a spurious error on every single startup for anyone who's
+/// never touched this toggle.
 pub fn sync_autostart(app: &AppHandle, enabled: bool) {
     let autolaunch = app.autolaunch();
+    let currently_enabled = autolaunch.is_enabled().unwrap_or(!enabled);
+    if currently_enabled == enabled {
+        return;
+    }
     let result = if enabled { autolaunch.enable() } else { autolaunch.disable() };
     if let Err(e) = result {
         eprintln!("Impossible de mettre à jour le lancement au démarrage : {e}");
