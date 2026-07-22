@@ -225,49 +225,9 @@ Add new CSS rules (the accent bar spans the height of this row only, not the wor
 }
 ```
 
-- [ ] **Step 3: Stretch-align Compact, Boxy, and macOS covers against their text blocks**
+- [ ] **~~Step 3: Stretch-align Compact, Boxy, and macOS covers against their text blocks~~ — dropped, see note**
 
-For Compact (`{#if layout.id === "compact"}`) and macOS's inner content row (`<span class="row inset">` inside the `macos` branch), and Boxy's `.row`, the cover (`.art`) currently top-anchors while `.lines`/`.box` stack can be taller. Change the shared `.row` rule to stretch by default:
-
-```css
-.row {
-  display: flex;
-  align-items: stretch;
-  gap: 4px;
-  width: 100%;
-}
-```
-
-(This replaces the existing `.row { display: flex; align-items: center; gap: 4px; width: 100%; }` — `align-items` changes from `center` to `stretch`.) Then make `.art` fill that stretched height instead of a fixed 14px:
-
-```css
-.art {
-  aspect-ratio: 1;
-  height: 100%;
-  width: auto;
-  border-radius: 3px;
-  background: #6b6b78;
-  flex-shrink: 0;
-}
-
-.art.big {
-  /* same stretch behavior, kept as a distinct class for the Boxy branch's larger corner radius look */
-  border-radius: 4px;
-}
-```
-
-Remove the old fixed-size `.art { width: 14px; height: 14px; ... }` and `.art.big { width: 20px; height: 20px; }` rules — replaced by the two blocks above. Also add `justify-content: center;` to `.lines` so short single/double-line stacks stay centered against the now-taller row instead of top-packed:
-
-```css
-.lines {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-```
+**Deviation from the original plan, found during implementation:** the premise was wrong. Unlike the *real* widget presets, this thumbnail's `.row` was already `align-items: center` (not `stretch`) before this task started, so Compact/Boxy/macOS never had the top-anchored-cover bug the real layouts had — there was nothing to fix here. Worse, the originally-planned change (`.row { align-items: stretch }` + `.art { height: 100% }`) would have been a real bug: `.row`'s own height is auto/intrinsic (not stretched from `.thumb`, since `.thumb` uses `align-items: center`), so a percentage height on `.art` would resolve against an indeterminate containing-block height — per spec that's treated as `auto`, and with no other intrinsic size `.art` would likely collapse to 0×0. (This is different from the Minimal pill fix below, where `.pill` sets its own explicit `height: 100%` against `.thumb`'s *definite* fixed height — safe.) Left `.row`, `.art`, `.art.big`, and `.lines` exactly as they were before this task; no changes needed for Compact/Boxy/macOS.
 
 - [ ] **Step 4: Verify it type-checks and builds**
 
@@ -276,7 +236,7 @@ Expected: no errors, build succeeds.
 
 - [ ] **Step 5: Visual check**
 
-Start `npx vite dev --port 1420 --strictPort` in the background, navigate to `http://localhost:1420/settings.html`, screenshot the preset grid at the top of "Personnalisation". Confirm: Minimal's circle now touches the pill's left edge with no gap, Discord shows a white bar to the left of its cover, and Compact/Boxy/macOS's cover fills the same height as their text lines instead of sitting shorter/top-anchored. Stop the dev server after.
+Start `npx vite dev --port 1420 --strictPort` in the background, navigate to `http://localhost:1420/settings.html`, screenshot the preset grid at the top of "Personnalisation". Confirm: Minimal's circle now touches the pill's left edge with no gap and fills its height, and Discord shows a white bar to the left of its cover. Stop the dev server after.
 
 - [ ] **Step 6: Commit**
 

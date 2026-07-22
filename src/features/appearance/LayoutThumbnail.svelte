@@ -50,6 +50,7 @@
     <div class="window">
       <span class="wordmark">Di</span>
       <span class="row inset">
+        <span class="accent-bar"></span>
         <span class="art"></span>
         <span class="lines"><span class="line long"></span><span class="line short"></span></span>
       </span>
@@ -81,6 +82,14 @@
     padding: 3px 4px;
   }
 
+  .accent-bar {
+    width: 2px;
+    align-self: stretch;
+    background: #fff;
+    border-radius: 1px;
+    flex-shrink: 0;
+  }
+
   .col {
     display: flex;
     flex-direction: column;
@@ -109,8 +118,9 @@
   }
 
   .art.tiny {
-    width: 10px;
-    height: 10px;
+    aspect-ratio: 1;
+    height: 100%;
+    width: auto;
     border-radius: 50%;
   }
 
@@ -150,12 +160,17 @@
 
   .pill {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 4px;
     width: 100%;
+    height: 100%;
     background: #34343e;
     border-radius: 999px;
-    padding: 3px 8px 3px 3px;
+    padding: 0 8px 0 0;
+  }
+
+  .pill .line {
+    align-self: center;
   }
 
   .window {
