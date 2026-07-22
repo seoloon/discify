@@ -107,5 +107,10 @@
     overflow-y: auto;
     padding: 22px 26px;
     box-sizing: border-box;
+    scrollbar-width: none; /* Firefox */
+  }
+
+  .content::-webkit-scrollbar {
+    display: none; /* WebView2/Chromium */
   }
 </style>
