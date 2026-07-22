@@ -13,6 +13,13 @@ pub struct StoredTokens {
     /// Unix timestamp (seconds) after which `access_token` must be refreshed.
     pub expires_at: i64,
     pub scope: String,
+    /// Unix timestamp (seconds) this token was last (re)issued. Lets a
+    /// refresh call that just lost a race against a concurrent one detect
+    /// "someone else already handled this" instead of hitting Spotify's
+    /// token endpoint again. Defaults to 0 (treated as "long ago") for
+    /// tokens stored before this field existed.
+    #[serde(default)]
+    pub refreshed_at: i64,
 }
 
 fn entry() -> AppResult<Entry> {

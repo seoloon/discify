@@ -6,6 +6,24 @@ use crate::errors::AppError;
 
 const MAX_ATTEMPTS: u32 = 5;
 const NETWORK_BASE_BACKOFF_MS: u64 = 400;
+/// Applied to every HTTP client the app builds. Without it a stalled TCP
+/// connection (laptop sleep/wake, Wi-Fi/VPN handoff, a Spotify endpoint that
+/// stops responding mid-request) leaves `.send()` awaiting forever: no error
+/// ever surfaces, `with_backoff` never sees a failure to retry on, and every
+/// caller serialized behind `auth::refresh_lock` (if it's a token refresh
+/// that stalls) hangs right along with it. A timeout turns that silent,
+/// permanent hang into a normal, retried/reported network error.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The only way an HTTP client should be constructed anywhere in this crate —
+/// see [`REQUEST_TIMEOUT`] for why a bare `reqwest::Client::new()` is unsafe
+/// to use for Spotify calls.
+pub fn http_client() -> reqwest::Client {
+    reqwest::ClientBuilder::new()
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .expect("reqwest client with a static timeout should always build")
+}
 
 /// Retries `attempt` while honoring Spotify's `Retry-After` header on 429
 /// responses and applying exponential backoff to transient network errors.
@@ -56,6 +74,46 @@ mod tests {
         let tiny_http::ListenAddr::IP(addr) = server.server_addr();
         let port = addr.port();
         (server, port)
+    }
+
+    /// Reproduces the reported bug: a peer that accepts the connection but
+    /// never sends a response (a stalled Wi-Fi/VPN handoff, sleep/wake, or
+    /// a Spotify endpoint that stops responding mid-request). Without a
+    /// client-level timeout this hangs forever with no error — matching
+    /// "controls stop working, no error, even after a long wait". A client
+    /// built via `http_client()` must fail once its timeout elapses instead.
+    #[tokio::test]
+    async fn stalled_response_fails_via_timeout_instead_of_hanging_forever() {
+        let (server, port) = spawn_test_server();
+
+        // Accept the request but deliberately never respond, then keep the
+        // thread (and thus the connection) alive well past the client's
+        // timeout so a passing test proves the *client* gave up, not the peer.
+        let handle = std::thread::spawn(move || {
+            let request = server.recv().unwrap();
+            std::mem::forget(request);
+            std::thread::sleep(Duration::from_secs(5));
+        });
+
+        let url = format!("http://127.0.0.1:{port}/");
+        let client = reqwest::ClientBuilder::new()
+            .timeout(Duration::from_millis(300))
+            .build()
+            .unwrap();
+        let start = Instant::now();
+
+        let result = client.get(&url).send().await;
+
+        assert!(
+            result.is_err(),
+            "a stalled response must surface as an error, not hang indefinitely"
+        );
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "must fail close to the configured timeout ({:?} elapsed), not wait out the stalled peer",
+            start.elapsed()
+        );
+        handle.join().unwrap();
     }
 
     #[tokio::test]

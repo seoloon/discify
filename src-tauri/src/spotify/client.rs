@@ -14,7 +14,7 @@ async fn authorized_request(
     path: &str,
     query: &[(&str, String)],
 ) -> AppResult<reqwest::Response> {
-    let http = reqwest::Client::new();
+    let http = rate_limit::http_client();
     let url = format!("{API_BASE}{path}");
     let access_token = auth::valid_access_token(client_id).await?;
 
@@ -194,7 +194,7 @@ pub async fn set_repeat(client_id: &str, mode: &str, device_id: Option<&str>) ->
 }
 
 pub async fn transfer_playback(client_id: &str, device_id: &str, play: bool) -> AppResult<()> {
-    let http = reqwest::Client::new();
+    let http = rate_limit::http_client();
     let url = format!("{API_BASE}/me/player");
     let access_token = auth::valid_access_token(client_id).await?;
     let body = serde_json::json!({ "device_ids": [device_id], "play": play });

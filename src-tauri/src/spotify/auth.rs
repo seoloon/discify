@@ -1,5 +1,8 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use tokio::sync::Mutex;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::RngCore;
@@ -8,6 +11,7 @@ use url::Url;
 
 use crate::errors::{AppError, AppResult};
 use crate::spotify::models::{SpotifyTokenError, TokenResponse};
+use crate::spotify::rate_limit;
 use crate::storage::secure_tokens::{self, StoredTokens};
 
 /// Fixed loopback port for the OAuth redirect. Spotify's dashboard validates
@@ -146,7 +150,7 @@ fn respond_html(request: tiny_http::Request, body: &str) -> std::io::Result<()> 
 }
 
 async fn exchange_code(client_id: &str, code: &str, verifier: &str) -> AppResult<TokenResponse> {
-    let client = reqwest::Client::new();
+    let client = rate_limit::http_client();
     let params = [
         ("grant_type", "authorization_code"),
         ("code", code),
@@ -159,7 +163,7 @@ async fn exchange_code(client_id: &str, code: &str, verifier: &str) -> AppResult
 }
 
 async fn refresh_access_token(client_id: &str, refresh_token: &str) -> AppResult<TokenResponse> {
-    let client = reqwest::Client::new();
+    let client = rate_limit::http_client();
     let params = [
         ("grant_type", "refresh_token"),
         ("refresh_token", refresh_token),
@@ -195,9 +199,21 @@ fn store_token_response(tokens: TokenResponse, fallback_refresh_token: Option<St
         refresh_token,
         expires_at: now_unix() + tokens.expires_in,
         scope: tokens.scope,
+        refreshed_at: now_unix(),
     };
     secure_tokens::save(&stored)?;
     Ok(stored)
+}
+
+/// Serializes token refreshes process-wide. Without this, the background
+/// poller and a user-triggered action (which also refetches immediately
+/// after) can both see the same near-expired token at once and each fire
+/// their own refresh request — Spotify may reject the loser as invalid,
+/// which previously surfaced as spurious "Session Spotify expirée"
+/// disconnects even though the account/refresh token were perfectly fine.
+fn refresh_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
 }
 
 /// Runs the full PKCE flow: opens the system browser, waits for the
@@ -255,6 +271,17 @@ pub async fn valid_access_token(client_id: &str) -> AppResult<String> {
         return Ok(stored.access_token);
     }
 
+    let _guard = refresh_lock().lock().await;
+
+    // Re-check after acquiring the lock: a concurrent caller (e.g. the
+    // background poller racing a user action's immediate refetch) may have
+    // already refreshed while we were waiting for it.
+    let stored = secure_tokens::load()?
+        .ok_or_else(|| AppError::Auth("Non connecté à Spotify.".into()))?;
+    if stored.expires_at - REFRESH_SKEW_SECONDS > now_unix() {
+        return Ok(stored.access_token);
+    }
+
     let tokens = refresh_access_token(client_id, &stored.refresh_token).await?;
     let stored = store_token_response(tokens, Some(stored.refresh_token))?;
     Ok(stored.access_token)
@@ -264,8 +291,19 @@ pub async fn valid_access_token(client_id: &str) -> AppResult<String> {
 /// Used when Spotify rejects a request with 401 despite our locally cached
 /// token looking unexpired (e.g. it was revoked externally).
 pub async fn force_refresh(client_id: &str) -> AppResult<String> {
+    let _guard = refresh_lock().lock().await;
+
     let stored = secure_tokens::load()?
         .ok_or_else(|| AppError::Auth("Non connecté à Spotify.".into()))?;
+
+    // Another in-flight request may have already force-refreshed moments
+    // ago while we waited for the lock (e.g. two near-simultaneous 401s).
+    // Reuse that result instead of spending a second refresh call racing
+    // against the same refresh token.
+    if now_unix() - stored.refreshed_at < 5 {
+        return Ok(stored.access_token);
+    }
+
     let tokens = refresh_access_token(client_id, &stored.refresh_token).await?;
     let stored = store_token_response(tokens, Some(stored.refresh_token))?;
     Ok(stored.access_token)
