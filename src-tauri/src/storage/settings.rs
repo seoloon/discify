@@ -70,6 +70,20 @@ pub struct AppearanceSettings {
     pub tint_color: String,
     #[serde(default = "default_opacity")]
     pub opacity: f32,
+    /// Turns every connected monitor into a borderless, click-through overlay
+    /// that glows around its edges in time with playback (see
+    /// `window::funky`). Purely cosmetic and off by default — nobody should
+    /// get a nightclub they didn't ask for.
+    #[serde(default)]
+    pub funky_mode: bool,
+    /// Where the overlay's colors come from: `"cover"` (the current album
+    /// art's palette), `"random"` (a new random color every beat), or
+    /// `"solid"` (a single user-picked color — see `funky_mode_custom_color`).
+    #[serde(default = "default_funky_color_source")]
+    pub funky_mode_color_source: String,
+    /// Only meaningful while `funky_mode_color_source` is `"solid"`.
+    #[serde(default = "default_funky_custom_color")]
+    pub funky_mode_custom_color: String,
 }
 
 fn default_layout() -> String {
@@ -90,6 +104,12 @@ fn default_tint_color() -> String {
 fn default_opacity() -> f32 {
     0.96
 }
+fn default_funky_color_source() -> String {
+    "cover".to_string()
+}
+fn default_funky_custom_color() -> String {
+    "#ec4899".to_string()
+}
 
 impl Default for AppearanceSettings {
     fn default() -> Self {
@@ -103,6 +123,9 @@ impl Default for AppearanceSettings {
             theme_mode: default_theme_mode(),
             tint_color: default_tint_color(),
             opacity: default_opacity(),
+            funky_mode: false,
+            funky_mode_color_source: default_funky_color_source(),
+            funky_mode_custom_color: default_funky_custom_color(),
         }
     }
 }

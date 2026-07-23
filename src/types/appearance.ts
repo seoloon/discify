@@ -1,6 +1,7 @@
 export type PlayerLayoutId = "compact" | "boxy" | "gallery" | "minimal" | "macos" | "shell" | "discord";
 export type CoverShape = "square" | "canvas" | "vinyl" | "none";
 export type ThemeMode = "dark" | "light";
+export type FunkyColorSource = "cover" | "random" | "solid";
 
 /** Live, global appearance settings — mirrors src-tauri/src/storage/settings.rs AppearanceSettings. */
 export interface AppearanceSettings {
@@ -14,4 +15,8 @@ export interface AppearanceSettings {
   theme_mode: ThemeMode;
   tint_color: string;
   opacity: number;
+  funky_mode: boolean;
+  funky_mode_color_source: FunkyColorSource;
+  /** Only meaningful while funky_mode_color_source is "solid". */
+  funky_mode_custom_color: string;
 }

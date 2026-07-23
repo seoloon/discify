@@ -233,3 +233,18 @@ pub fn set_tint_color(app: AppHandle, value: String) -> AppResult<()> {
 pub fn set_opacity(app: AppHandle, value: f32) -> AppResult<()> {
     appearance::set_opacity(&app, value)
 }
+
+#[tauri::command]
+pub fn set_funky_mode(app: AppHandle, value: bool) -> AppResult<()> {
+    appearance::set_funky_mode(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_color_source(app: AppHandle, value: String) -> AppResult<()> {
+    appearance::set_funky_color_source(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_custom_color(app: AppHandle, value: String) -> AppResult<()> {
+    appearance::set_funky_custom_color(&app, value)
+}

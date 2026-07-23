@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppearanceSettings, CoverShape, PlayerLayoutId, ThemeMode } from "../../types/appearance";
+import type { AppearanceSettings, CoverShape, FunkyColorSource, PlayerLayoutId, ThemeMode } from "../../types/appearance";
 
 export async function getAppearance(): Promise<AppearanceSettings> {
   return invoke<AppearanceSettings>("get_appearance");
@@ -39,4 +39,16 @@ export async function setTintColor(value: string): Promise<void> {
 
 export async function setOpacity(value: number): Promise<void> {
   return invoke("set_opacity", { value });
+}
+
+export async function setFunkyMode(value: boolean): Promise<void> {
+  return invoke("set_funky_mode", { value });
+}
+
+export async function setFunkyColorSource(value: FunkyColorSource): Promise<void> {
+  return invoke("set_funky_color_source", { value });
+}
+
+export async function setFunkyCustomColor(value: string): Promise<void> {
+  return invoke("set_funky_custom_color", { value });
 }

@@ -8,8 +8,8 @@ mod window;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, WindowEvent};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri::{Manager, WindowEvent, Wry};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use spotify::playback::WidgetVisibility;
 use storage::settings;
@@ -17,6 +17,10 @@ use storage::settings;
 pub(crate) const WIDGET_LABEL: &str = "widget";
 const SETTINGS_LABEL: &str = "settings";
 const TOGGLE_WIDGET_SHORTCUT: &str = "CmdOrCtrl+Alt+D";
+// A dedicated "kill the disco" shortcut — Funky Mode covers every monitor in
+// flashing color, so it needs an instant way out that doesn't depend on
+// finding the tray icon (e.g. mid-screenshare or presentation).
+const TOGGLE_FUNKY_SHORTCUT: &str = "CmdOrCtrl+Alt+F";
 
 fn toggle_widget_visibility(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window(WIDGET_LABEL) else {
@@ -32,8 +36,33 @@ fn toggle_widget_visibility(app: &tauri::AppHandle) {
     app.state::<WidgetVisibility>().set(now_visible);
 }
 
+/// Tray checkbox items that can also be flipped from outside the tray menu
+/// itself (today: just Funky Mode, via its global shortcut) — kept as
+/// managed state so whichever path changes the underlying setting can also
+/// keep the checkbox's displayed state truthful.
+struct TrayCheckboxes {
+    funky: CheckMenuItem<Wry>,
+}
+
+fn toggle_funky_mode(app: &tauri::AppHandle) {
+    let current = settings::load(app).map(|s| s.appearance.funky_mode).unwrap_or(false);
+    let next = !current;
+    if appearance::set_funky_mode(app, next).is_ok() {
+        if let Some(checkboxes) = app.try_state::<TrayCheckboxes>() {
+            let _ = checkboxes.funky.set_checked(next);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Parsed once here (rather than re-parsed on every keypress inside the
+    // handler below) and moved into the closure — `Shortcut` is `Copy`.
+    let toggle_widget_shortcut: Shortcut =
+        TOGGLE_WIDGET_SHORTCUT.parse().expect("valid shortcut spec");
+    let toggle_funky_shortcut: Shortcut =
+        TOGGLE_FUNKY_SHORTCUT.parse().expect("valid shortcut spec");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(
@@ -42,9 +71,14 @@ pub fn run() {
         ))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state == ShortcutState::Pressed {
+                .with_handler(move |app, shortcut, event| {
+                    if event.state != ShortcutState::Pressed {
+                        return;
+                    }
+                    if *shortcut == toggle_widget_shortcut {
                         toggle_widget_visibility(app);
+                    } else if *shortcut == toggle_funky_shortcut {
+                        toggle_funky_mode(app);
                     }
                 })
                 .build(),
@@ -88,6 +122,9 @@ pub fn run() {
             commands::set_theme_mode,
             commands::set_tint_color,
             commands::set_opacity,
+            commands::set_funky_mode,
+            commands::set_funky_color_source,
+            commands::set_funky_custom_color,
         ])
         .setup(|app| {
             // Widget starts hidden (see tauri.conf.json) regardless of how
@@ -108,8 +145,15 @@ pub fn run() {
                 window::widget::init(app.handle(), &widget_window)?;
             }
 
+            // Restore Funky Mode's overlay windows if it was left on from a
+            // previous session.
+            window::funky::sync(app.handle(), loaded_settings.appearance.funky_mode);
+
             if let Err(e) = app.global_shortcut().register(TOGGLE_WIDGET_SHORTCUT) {
                 eprintln!("Impossible d'enregistrer le raccourci global {TOGGLE_WIDGET_SHORTCUT} : {e}");
+            }
+            if let Err(e) = app.global_shortcut().register(TOGGLE_FUNKY_SHORTCUT) {
+                eprintln!("Impossible d'enregistrer le raccourci global {TOGGLE_FUNKY_SHORTCUT} : {e}");
             }
 
             let show_widget = MenuItem::with_id(app, "show_widget", "Afficher le widget", true, None::<&str>)?;
@@ -131,6 +175,14 @@ pub fn run() {
                 loaded_settings.window.click_through,
                 None::<&str>,
             )?;
+            let toggle_funky = CheckMenuItem::with_id(
+                app,
+                "toggle_funky",
+                "🪩 Funky Mode",
+                true,
+                loaded_settings.appearance.funky_mode,
+                None::<&str>,
+            )?;
             let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
             let separator2 = PredefinedMenuItem::separator(app)?;
@@ -144,6 +196,7 @@ pub fn run() {
                     &separator,
                     &toggle_lock,
                     &toggle_click_through,
+                    &toggle_funky,
                     &separator2,
                     &quit,
                 ],
@@ -151,6 +204,8 @@ pub fn run() {
 
             let toggle_lock_handle = toggle_lock.clone();
             let toggle_click_through_handle = toggle_click_through.clone();
+            let toggle_funky_handle = toggle_funky.clone();
+            app.manage(TrayCheckboxes { funky: toggle_funky.clone() });
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
@@ -189,6 +244,12 @@ pub fn run() {
                         };
                         if window::widget::set_click_through(app, &widget_window, next).is_err() {
                             let _ = toggle_click_through_handle.set_checked(!next);
+                        }
+                    }
+                    "toggle_funky" => {
+                        let next = toggle_funky_handle.is_checked().unwrap_or(false);
+                        if appearance::set_funky_mode(app, next).is_err() {
+                            let _ = toggle_funky_handle.set_checked(!next);
                         }
                     }
                     "quit" => {

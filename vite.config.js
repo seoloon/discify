@@ -35,6 +35,7 @@ export default defineConfig(async () => ({
       input: {
         widget: resolve(__dirname, "index.html"),
         settings: resolve(__dirname, "settings.html"),
+        funky: resolve(__dirname, "funky.html"),
       },
     },
   },

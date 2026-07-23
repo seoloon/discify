@@ -173,6 +173,72 @@
     </label>
   </div>
 
+  <div class="block funky-block">
+    <h3 class="funky-title">🪩 Funky Mode</h3>
+
+    <ToggleSwitch
+      title="Activer le Funky Mode"
+      desc="Transforme votre setup en boîte de nuit : les bords de vos écrans s'illuminent et pulsent en rythme avec la musique."
+      checked={appearanceStore.settings.funky_mode}
+      onchange={(v) => appearanceStore.setFunkyMode(v)}
+    />
+
+    {#if appearanceStore.settings.funky_mode}
+      <p class="label">Source des couleurs</p>
+      <div class="card-grid three-cols">
+        <button
+          class="card small"
+          class:active={appearanceStore.settings.funky_mode_color_source === "cover"}
+          onclick={() => appearanceStore.setFunkyColorSource("cover")}
+        >
+          <span class="card-name">🎨 Pochette</span>
+        </button>
+        <button
+          class="card small"
+          class:active={appearanceStore.settings.funky_mode_color_source === "random"}
+          onclick={() => appearanceStore.setFunkyColorSource("random")}
+        >
+          <span class="card-name">🌈 RGB aléatoire</span>
+        </button>
+        <button
+          class="card small"
+          class:active={appearanceStore.settings.funky_mode_color_source === "solid"}
+          onclick={() => appearanceStore.setFunkyColorSource("solid")}
+        >
+          <span class="card-name">🟣 Couleur unie</span>
+        </button>
+      </div>
+
+      {#if appearanceStore.settings.funky_mode_color_source === "solid"}
+        <p class="label">Couleur</p>
+        <div class="swatches">
+          {#each tintSwatches as color (color)}
+            <button
+              class="swatch"
+              class:active={appearanceStore.settings.funky_mode_custom_color === color}
+              style={`background: ${color}`}
+              onclick={() => appearanceStore.setFunkyCustomColor(color)}
+              aria-label={`Couleur ${color}`}
+            ></button>
+          {/each}
+          <input
+            class="swatch custom"
+            type="color"
+            value={appearanceStore.settings.funky_mode_custom_color}
+            oninput={(e) => appearanceStore.setFunkyCustomColor((e.target as HTMLInputElement).value)}
+            aria-label="Couleur personnalisée"
+          />
+        </div>
+      {/if}
+
+      <p class="hint">
+        S'affiche sur tous les écrans, sans jamais bloquer vos clics. Ça part
+        en vrille ? <code>Ctrl+Alt+F</code> coupe le Funky Mode instantanément,
+        même en pleine réunion.
+      </p>
+    {/if}
+  </div>
+
   <div class="block">
     <h3>Dépannage</h3>
     <p class="label" style="text-transform: none; letter-spacing: normal; font-size: 0.78rem;">
@@ -234,6 +300,11 @@
   .card-grid.two-cols {
     grid-template-columns: repeat(2, 1fr);
     max-width: 220px;
+  }
+
+  .card-grid.three-cols {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 340px;
   }
 
   .card {
@@ -338,5 +409,81 @@
 
   .reload-btn:hover {
     border-color: #a855f7;
+  }
+
+  .hint {
+    font-size: 0.78rem;
+    opacity: 0.8;
+    background: #1c1c22;
+    padding: 0.5rem 0.65rem;
+    border-radius: 6px;
+    margin: 0.2rem 0 0;
+  }
+
+  .hint code {
+    background: rgba(255, 255, 255, 0.1);
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
+  }
+
+  @property --funky-angle {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+
+  .funky-block {
+    position: relative;
+    border-top: none;
+    border-radius: 12px;
+    padding: 1rem;
+    margin-top: 0.2rem;
+    background: linear-gradient(
+      145deg,
+      rgba(168, 85, 247, 0.14),
+      rgba(236, 72, 153, 0.1),
+      rgba(234, 179, 8, 0.1)
+    );
+  }
+
+  .funky-block::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    padding: 1.5px;
+    background: conic-gradient(from var(--funky-angle, 0deg), #a855f7, #ec4899, #eab308, #22d3ee, #a855f7);
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: funky-border-spin 6s linear infinite;
+    pointer-events: none;
+  }
+
+  @keyframes funky-border-spin {
+    to {
+      --funky-angle: 360deg;
+    }
+  }
+
+  .funky-title {
+    background: linear-gradient(90deg, #a855f7, #ec4899, #eab308, #22d3ee, #a855f7);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: funky-text-shine 5s linear infinite;
+    width: fit-content;
+  }
+
+  @keyframes funky-text-shine {
+    to {
+      background-position: -200% center;
+    }
   }
 </style>

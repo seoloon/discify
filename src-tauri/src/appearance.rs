@@ -11,6 +11,7 @@ pub const CHANGED_EVENT: &str = "appearance://changed";
 const LAYOUTS: &[&str] = &["compact", "boxy", "gallery", "minimal", "macos", "shell", "discord"];
 const COVER_SHAPES: &[&str] = &["square", "canvas", "vinyl", "none"];
 const THEME_MODES: &[&str] = &["dark", "light"];
+const FUNKY_COLOR_SOURCES: &[&str] = &["cover", "random", "solid"];
 
 fn validate_enum(value: &str, allowed: &[&str], field: &str) -> AppResult<()> {
     if allowed.contains(&value) {
@@ -117,6 +118,35 @@ pub fn set_opacity(app: &AppHandle, value: f32) -> AppResult<()> {
     })
 }
 
+/// Toggles Funky Mode and (re)creates or tears down the per-monitor overlay
+/// windows to match (see `window::funky::sync`). Window creation is
+/// best-effort and never fails this command — a monitor whose overlay
+/// couldn't be created just doesn't get to join the party.
+pub fn set_funky_mode(app: &AppHandle, value: bool) -> AppResult<()> {
+    update(app, |a| {
+        a.funky_mode = value;
+        Ok(())
+    })?;
+    crate::window::funky::sync(app, value);
+    Ok(())
+}
+
+pub fn set_funky_color_source(app: &AppHandle, value: String) -> AppResult<()> {
+    validate_enum(&value, FUNKY_COLOR_SOURCES, "funky_mode_color_source")?;
+    update(app, |a| {
+        a.funky_mode_color_source = value;
+        Ok(())
+    })
+}
+
+pub fn set_funky_custom_color(app: &AppHandle, value: String) -> AppResult<()> {
+    validate_hex_color(&value)?;
+    update(app, |a| {
+        a.funky_mode_custom_color = value;
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +177,17 @@ mod tests {
     fn accepts_3_and_6_digit_hex_colors() {
         assert!(validate_hex_color("#fff").is_ok());
         assert!(validate_hex_color("#1db954").is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_funky_color_source() {
+        assert!(validate_enum("audio-reactive", FUNKY_COLOR_SOURCES, "funky_mode_color_source").is_err());
+    }
+
+    #[test]
+    fn accepts_known_funky_color_sources() {
+        assert!(validate_enum("cover", FUNKY_COLOR_SOURCES, "funky_mode_color_source").is_ok());
+        assert!(validate_enum("random", FUNKY_COLOR_SOURCES, "funky_mode_color_source").is_ok());
+        assert!(validate_enum("solid", FUNKY_COLOR_SOURCES, "funky_mode_color_source").is_ok());
     }
 }

@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import type { AppearanceSettings, CoverShape, PlayerLayoutId, ThemeMode } from "../types/appearance";
+import type { AppearanceSettings, CoverShape, FunkyColorSource, PlayerLayoutId, ThemeMode } from "../types/appearance";
 import * as appearanceService from "../features/appearance/appearanceService";
 import { findLayout } from "../features/appearance/layouts";
 
@@ -15,6 +15,9 @@ const DEFAULTS: AppearanceSettings = {
   theme_mode: "dark",
   tint_color: "#1db954",
   opacity: 0.96,
+  funky_mode: false,
+  funky_mode_color_source: "cover",
+  funky_mode_custom_color: "#ec4899",
 };
 
 function createAppearanceStore() {
@@ -89,6 +92,21 @@ function createAppearanceStore() {
     }, 150);
   }
 
+  async function setFunkyMode(value: boolean) {
+    settings = { ...settings, funky_mode: value };
+    await appearanceService.setFunkyMode(value);
+  }
+
+  async function setFunkyColorSource(value: FunkyColorSource) {
+    settings = { ...settings, funky_mode_color_source: value };
+    await appearanceService.setFunkyColorSource(value);
+  }
+
+  async function setFunkyCustomColor(value: string) {
+    settings = { ...settings, funky_mode_custom_color: value };
+    await appearanceService.setFunkyCustomColor(value);
+  }
+
   return {
     get settings() {
       return settings;
@@ -107,6 +125,9 @@ function createAppearanceStore() {
     setThemeMode,
     setTintColor,
     setOpacity,
+    setFunkyMode,
+    setFunkyColorSource,
+    setFunkyCustomColor,
   };
 }
 
