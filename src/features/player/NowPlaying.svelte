@@ -10,9 +10,17 @@
   import DiscordLayout from "../appearance/layouts/DiscordLayout.svelte";
 
   let layoutId = $derived(appearanceStore.settings.player_layout);
+  // Discord's own card has a left margin and a border-radius that don't
+  // match the widget's outer bounds — this shared, widget-sized backdrop
+  // would show through in that gap and at the mismatched corners instead of
+  // being clipped to the card. DiscordLayout renders its own instance,
+  // clipped to its actual shape, instead.
+  let rendersOwnBlurBackdrop = $derived(layoutId === "discord");
 </script>
 
-<BlurBackdrop />
+{#if !rendersOwnBlurBackdrop}
+  <BlurBackdrop />
+{/if}
 
 <div class="now-playing">
   {#if layoutId === "boxy"}

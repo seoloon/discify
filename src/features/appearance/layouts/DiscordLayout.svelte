@@ -4,6 +4,7 @@
   import { marqueeClip } from "../../player/marquee";
   import AlbumArt from "../AlbumArt.svelte";
   import EqualizerBars from "../EqualizerBars.svelte";
+  import BlurBackdrop from "../BlurBackdrop.svelte";
 
   let track = $derived(playerStore.raw?.item ?? null);
   let artistNames = $derived(track?.artists.map((a) => a.name).join(", ") ?? "");
@@ -13,6 +14,7 @@
 </script>
 
 <div class="discord">
+  <div class="blur-clip"><BlurBackdrop /></div>
   <div class="header">
     <span class="wordmark">Discify</span>
     <EqualizerBars active={playerStore.status === "playing"} count={4} height={16} />
@@ -42,6 +44,11 @@
 
 <style>
   .discord {
+    /* Stays overflow:visible — .active-indicator (below) is deliberately
+       positioned to poke out past this card's left edge, which a
+       overflow:hidden here would clip away. The blur backdrop needs its own
+       dedicated clip region instead — see .blur-clip. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -57,7 +64,27 @@
     box-sizing: border-box;
   }
 
+  /* Sized/rounded to exactly match .discord's own box and clips its one
+     child (BlurBackdrop) to that shape — separate from .discord's own
+     overflow (which must stay visible for .active-indicator). Without this,
+     the blurred image is sized to the outer *widget*, which doesn't match
+     this card's left margin or border-radius, so it showed through in that
+     gap and at the mismatched corners instead of being clipped to the card. */
+  .blur-clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    z-index: 0;
+  }
+
+  /* BlurBackdrop is position:absolute with z-index:0 — an absolutely
+     positioned element always paints above plain in-flow content regardless
+     of that z-index, so .header/.body need their own stacking position to
+     actually render on top of it instead of being covered by it. */
   .header {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -72,6 +99,8 @@
   }
 
   .body {
+    position: relative;
+    z-index: 1;
     display: flex;
     gap: 14px;
     flex: 1;
