@@ -59,17 +59,17 @@
   {/if}
 
   <ToggleSwitch
-    title="Lancer avec Spotify"
-    checked={windowStore.launchWithSpotify}
-    onchange={(v) => windowStore.setLaunchWithSpotify(v)}
+    title="Lancer avec la session"
+    checked={windowStore.launchWithSession}
+    onchange={(v) => windowStore.setLaunchWithSession(v)}
   />
 
-  {#if windowStore.launchWithSpotify}
+  {#if windowStore.launchWithSession}
     <p class="hint">
-      Le widget s'affiche automatiquement à l'ouverture de Spotify et se
-      masque à sa fermeture. Discify reste actif en arrière-plan (icône dans
-      la zone de notification) pour pouvoir réagir au prochain lancement, et
-      démarre désormais lui-même avec Windows.
+      Discify démarre désormais lui-même avec Windows, en arrière-plan
+      (icône dans la zone de notification). Le widget reste discret : il ne
+      s'affiche que lorsque Spotify commence réellement à jouer de la
+      musique.
     </p>
   {/if}
 

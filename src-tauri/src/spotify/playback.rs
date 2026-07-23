@@ -64,8 +64,14 @@ pub fn spawn(app: AppHandle, widget_visible: WidgetVisibility) {
     tauri::async_runtime::spawn(async move {
         let mut last_track_id: Option<String> = None;
         let mut hide_state = HideOnPauseState::default();
+        // The widget starts hidden (see tauri.conf.json) so autostarting
+        // with the session never flashes it before Spotify is even open.
+        // `reveal_pending` stays true until the first tick that sees music
+        // actually playing — at that point it's a one-shot, and visibility
+        // reverts to being governed by hide-on-pause / manual show-hide.
+        let mut reveal_pending = !widget_visible.get();
         loop {
-            let interval = tick(&app, &mut last_track_id, &widget_visible, &mut hide_state).await;
+            let interval = tick(&app, &mut last_track_id, &widget_visible, &mut hide_state, &mut reveal_pending).await;
             tokio::time::sleep(interval).await;
         }
     });
@@ -76,6 +82,7 @@ async fn tick(
     last_track_id: &mut Option<String>,
     widget_visible: &WidgetVisibility,
     hide_state: &mut HideOnPauseState,
+    reveal_pending: &mut bool,
 ) -> Duration {
     let Ok(loaded_settings) = settings::load(app) else {
         return POLL_UNCONFIGURED;
@@ -102,6 +109,7 @@ async fn tick(
         Err(e) => (PlayerEvent::Error { message: e.to_string() }, POLL_IDLE, false),
     };
 
+    apply_initial_reveal(app, is_playing, reveal_pending, widget_visible);
     apply_hide_on_pause(app, &window_settings, is_playing, hide_state, widget_visible);
 
     let _ = app.emit(EVENT_NAME, event);
@@ -110,6 +118,32 @@ async fn tick(
         next_interval
     } else {
         next_interval.max(POLL_HIDDEN_FLOOR)
+    }
+}
+
+/// One-shot: the first time playback is actually detected, shows the widget
+/// if it isn't already visible (e.g. shown manually via the tray while
+/// waiting). Does nothing on every subsequent tick once resolved, so it
+/// never fights a later manual hide or the hide-on-pause automation.
+fn apply_initial_reveal(
+    app: &AppHandle,
+    is_playing: bool,
+    reveal_pending: &mut bool,
+    widget_visible: &WidgetVisibility,
+) {
+    if !*reveal_pending {
+        return;
+    }
+    if widget_visible.get() {
+        *reveal_pending = false;
+        return;
+    }
+    if is_playing {
+        if let Some(w) = app.get_webview_window(crate::WIDGET_LABEL) {
+            let _ = w.show();
+            widget_visible.set(true);
+        }
+        *reveal_pending = false;
     }
 }
 

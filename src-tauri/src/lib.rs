@@ -74,7 +74,7 @@ pub fn run() {
             commands::set_widget_size_scale,
             commands::set_widget_hide_on_pause,
             commands::set_widget_hide_on_pause_delay,
-            commands::set_widget_launch_with_spotify,
+            commands::set_widget_launch_with_session,
             commands::set_widget_size,
             commands::reload_widget,
             commands::get_album_palette,
@@ -90,16 +90,19 @@ pub fn run() {
             commands::set_opacity,
         ])
         .setup(|app| {
-            let widget_visible = WidgetVisibility::new(true);
+            // Widget starts hidden (see tauri.conf.json) regardless of how
+            // the app was launched — `spotify::playback`'s first-play
+            // reveal is what shows it, so autostarting with the session
+            // never flashes an empty widget before Spotify is even open.
+            let widget_visible = WidgetVisibility::new(false);
             app.manage(widget_visible.clone());
             spotify::playback::spawn(app.handle().clone(), widget_visible.clone());
-            spotify::process_watch::spawn(app.handle().clone(), widget_visible.clone());
 
             let loaded_settings = settings::load(app.handle())?;
             // Reconcile the OS "launch at login" registration with the
             // persisted setting on every startup — it can drift out of sync
             // if the user removes the entry via Task Manager's Startup tab.
-            window::widget::sync_autostart(app.handle(), loaded_settings.window.launch_with_spotify);
+            window::widget::sync_autostart(app.handle(), loaded_settings.window.launch_with_session);
 
             if let Some(widget_window) = app.get_webview_window(WIDGET_LABEL) {
                 window::widget::init(app.handle(), &widget_window)?;

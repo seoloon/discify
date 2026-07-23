@@ -11,5 +11,5 @@ export interface WindowSettings {
   size_scale: number;
   hide_on_pause: boolean;
   hide_on_pause_delay_seconds: number;
-  launch_with_spotify: boolean;
+  launch_with_session: boolean;
 }

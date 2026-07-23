@@ -141,13 +141,12 @@ pub fn sync_autostart(app: &AppHandle, enabled: bool) {
     }
 }
 
-/// Toggles the "show widget when Spotify opens / hide it when Spotify
-/// closes" automation (see `spotify::process_watch`), and registers/
-/// unregisters Discify's own login autostart so it's already resident to
-/// catch the *next* Spotify launch, including after a reboot.
-pub fn set_launch_with_spotify(app: &AppHandle, enabled: bool) -> AppResult<()> {
+/// Registers/unregisters Discify's own login autostart. The widget itself
+/// stays hidden through that startup (see `spotify::playback`'s first-play
+/// reveal) so enabling this never flashes an empty widget on login.
+pub fn set_launch_with_session(app: &AppHandle, enabled: bool) -> AppResult<()> {
     let mut current = settings::load(app)?;
-    current.window.launch_with_spotify = enabled;
+    current.window.launch_with_session = enabled;
     settings::save(app, &current)?;
     sync_autostart(app, enabled);
     emit_behavior(app, &current.window);
