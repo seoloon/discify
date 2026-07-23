@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -187,12 +188,32 @@ fn settings_path(app: &AppHandle) -> AppResult<PathBuf> {
     Ok(dir.join(SETTINGS_FILE))
 }
 
+/// In-memory copy of the last loaded/saved settings. `load()` is called on
+/// every poller tick (playback polling every 2-8s, the Spotify-process
+/// watcher every 3s) — without this, that's a disk read + JSON parse
+/// happening indefinitely, every few seconds, for the app's entire runtime,
+/// just to check a couple of booleans that almost never change. Safe within
+/// a single process (the only writer is `save()`, right below, which always
+/// refreshes this alongside the file); this app has no multi-instance/
+/// external-writer story that would need cache invalidation from outside.
+fn cache() -> &'static Mutex<Option<Settings>> {
+    static CACHE: OnceLock<Mutex<Option<Settings>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
 pub fn load(app: &AppHandle) -> AppResult<Settings> {
-    load_from_path(&settings_path(app)?)
+    if let Some(cached) = cache().lock().expect("settings cache lock poisoned").clone() {
+        return Ok(cached);
+    }
+    let loaded = load_from_path(&settings_path(app)?)?;
+    *cache().lock().expect("settings cache lock poisoned") = Some(loaded.clone());
+    Ok(loaded)
 }
 
 pub fn save(app: &AppHandle, settings: &Settings) -> AppResult<()> {
-    save_to_path(&settings_path(app)?, settings)
+    save_to_path(&settings_path(app)?, settings)?;
+    *cache().lock().expect("settings cache lock poisoned") = Some(settings.clone());
+    Ok(())
 }
 
 /// Pure file-based load, kept separate from `load()` so it can be unit
