@@ -19,6 +19,13 @@ const POLL_IDLE: Duration = Duration::from_secs(8);
 const POLL_HIDDEN_FLOOR: Duration = Duration::from_secs(30);
 /// Interval used while not authenticated / no Client ID configured yet.
 const POLL_UNCONFIGURED: Duration = Duration::from_secs(15);
+/// How long after pausing the poller keeps the fast (`POLL_ACTIVE`) cadence
+/// purely to catch a quick resume — see the `auto_hidden` branch in `tick`.
+/// Past this, a resume is no longer assumed imminent, so polling backs off
+/// to `POLL_HIDDEN_FLOOR` instead of hammering the API indefinitely (a
+/// paused-and-forgotten session left running for hours must not burn
+/// through Spotify's rate limit or look like abusive traffic).
+const FAST_RESUME_WINDOW: Duration = Duration::from_secs(120);
 
 pub const EVENT_NAME: &str = "player://update";
 
@@ -58,6 +65,16 @@ impl WidgetVisibility {
 struct HideOnPauseState {
     paused_since: Option<Instant>,
     auto_hidden: bool,
+}
+
+impl HideOnPauseState {
+    /// How long playback has been continuously paused. `paused_since` is set
+    /// once when the pause starts and only cleared on resume (see
+    /// `apply_hide_on_pause`), so this covers the whole pause, not just the
+    /// time since the widget was actually hidden.
+    fn paused_for(&self) -> Duration {
+        self.paused_since.map(|since| since.elapsed()).unwrap_or_default()
+    }
 }
 
 pub fn spawn(app: AppHandle, widget_visible: WidgetVisibility) {
@@ -114,14 +131,15 @@ async fn tick(
 
     let _ = app.emit(EVENT_NAME, event);
 
-    if hide_state.auto_hidden {
-        // Paused and hidden by our own hide-on-pause automation: showing
-        // back is only ever gated on *detecting* the resume, since
+    if hide_state.auto_hidden && hide_state.paused_for() < FAST_RESUME_WINDOW {
+        // Just paused and hidden by our own hide-on-pause automation:
+        // showing back is only ever gated on *detecting* the resume, since
         // `apply_hide_on_pause` above already reveals it the instant
         // `is_playing` flips true with no extra delay of its own. Poll at
         // the fast cadence here instead of falling through to the generic
         // hidden-widget throttle below, so resuming playback feels
         // immediate rather than lagging behind by up to `POLL_HIDDEN_FLOOR`.
+        // Only for a bounded window, though — see `FAST_RESUME_WINDOW`.
         POLL_ACTIVE
     } else if widget_visible.get() {
         next_interval
