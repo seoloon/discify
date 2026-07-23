@@ -158,7 +158,11 @@ async fn exchange_code(client_id: &str, code: &str, verifier: &str) -> AppResult
         ("client_id", client_id),
         ("code_verifier", verifier),
     ];
-    let resp = client.post(TOKEN_URL).form(&params).send().await?;
+    // Every other Spotify call in this app retries transient network errors
+    // and honors `Retry-After` on 429 — token exchange/refresh hadn't been,
+    // despite being the single call everything else depends on (nothing
+    // works until it succeeds).
+    let resp = rate_limit::with_backoff(|| client.post(TOKEN_URL).form(&params).send()).await?;
     parse_token_response(resp).await
 }
 
@@ -169,7 +173,7 @@ async fn refresh_access_token(client_id: &str, refresh_token: &str) -> AppResult
         ("refresh_token", refresh_token),
         ("client_id", client_id),
     ];
-    let resp = client.post(TOKEN_URL).form(&params).send().await?;
+    let resp = rate_limit::with_backoff(|| client.post(TOKEN_URL).form(&params).send()).await?;
     parse_token_response(resp).await
 }
 
