@@ -84,6 +84,28 @@ pub struct AppearanceSettings {
     /// Only meaningful while `funky_mode_color_source` is `"solid"`.
     #[serde(default = "default_funky_custom_color")]
     pub funky_mode_custom_color: String,
+    /// Overall glow strength multiplier (both the base pulse and the beat-4
+    /// flash scale with this).
+    #[serde(default = "default_funky_intensity")]
+    pub funky_mode_intensity: f32,
+    /// Tempo multiplier applied on top of the per-track pseudo-BPM — lets the
+    /// user speed up or slow down the pulse independent of the song.
+    #[serde(default = "default_funky_speed")]
+    pub funky_mode_speed: f32,
+    /// How much stronger the beat-4 downbeat flash is than the other three
+    /// beats in the bar, on top of `funky_mode_intensity`.
+    #[serde(default = "default_funky_beat_emphasis")]
+    pub funky_mode_beat_emphasis: f32,
+    /// Swaps the smooth eased pulse for a hard on/off strobe: no fade
+    /// between keyframes, just an instant flash.
+    #[serde(default)]
+    pub funky_mode_strobe: bool,
+    /// Layers rotating laser beams and drifting spotlight cones on top of
+    /// the border pulse — an extra, even more intense effect on top of
+    /// everything else Funky Mode already does. Off by default; this one's
+    /// opt-in even by Funky Mode's own standards.
+    #[serde(default)]
+    pub funky_mode_burn_eyes: bool,
 }
 
 fn default_layout() -> String {
@@ -110,6 +132,20 @@ fn default_funky_color_source() -> String {
 fn default_funky_custom_color() -> String {
     "#ec4899".to_string()
 }
+fn default_funky_intensity() -> f32 {
+    1.0
+}
+fn default_funky_speed() -> f32 {
+    1.0
+}
+fn default_funky_beat_emphasis() -> f32 {
+    1.6
+}
+
+/// Inclusive bounds each funky slider setting is clamped to.
+pub const FUNKY_INTENSITY_RANGE: (f32, f32) = (0.4, 2.0);
+pub const FUNKY_SPEED_RANGE: (f32, f32) = (0.5, 2.5);
+pub const FUNKY_BEAT_EMPHASIS_RANGE: (f32, f32) = (1.0, 3.0);
 
 impl Default for AppearanceSettings {
     fn default() -> Self {
@@ -126,6 +162,11 @@ impl Default for AppearanceSettings {
             funky_mode: false,
             funky_mode_color_source: default_funky_color_source(),
             funky_mode_custom_color: default_funky_custom_color(),
+            funky_mode_intensity: default_funky_intensity(),
+            funky_mode_speed: default_funky_speed(),
+            funky_mode_beat_emphasis: default_funky_beat_emphasis(),
+            funky_mode_strobe: false,
+            funky_mode_burn_eyes: false,
         }
     }
 }

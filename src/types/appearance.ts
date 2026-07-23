@@ -19,4 +19,14 @@ export interface AppearanceSettings {
   funky_mode_color_source: FunkyColorSource;
   /** Only meaningful while funky_mode_color_source is "solid". */
   funky_mode_custom_color: string;
+  /** Overall glow strength multiplier. */
+  funky_mode_intensity: number;
+  /** Tempo multiplier applied on top of the per-track pseudo-BPM. */
+  funky_mode_speed: number;
+  /** How much stronger the beat-4 downbeat flash is than the other beats. */
+  funky_mode_beat_emphasis: number;
+  /** Hard on/off flash instead of a smooth eased pulse. */
+  funky_mode_strobe: boolean;
+  /** Rotating laser beams + drifting spotlight cones layered on top. */
+  funky_mode_burn_eyes: boolean;
 }

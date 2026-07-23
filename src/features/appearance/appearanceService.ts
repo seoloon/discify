@@ -52,3 +52,23 @@ export async function setFunkyColorSource(value: FunkyColorSource): Promise<void
 export async function setFunkyCustomColor(value: string): Promise<void> {
   return invoke("set_funky_custom_color", { value });
 }
+
+export async function setFunkyIntensity(value: number): Promise<void> {
+  return invoke("set_funky_intensity", { value });
+}
+
+export async function setFunkySpeed(value: number): Promise<void> {
+  return invoke("set_funky_speed", { value });
+}
+
+export async function setFunkyBeatEmphasis(value: number): Promise<void> {
+  return invoke("set_funky_beat_emphasis", { value });
+}
+
+export async function setFunkyStrobe(value: boolean): Promise<void> {
+  return invoke("set_funky_strobe", { value });
+}
+
+export async function setFunkyBurnEyes(value: boolean): Promise<void> {
+  return invoke("set_funky_burn_eyes", { value });
+}

@@ -44,6 +44,22 @@
     void appearanceStore.setOpacity(percent / 100);
   }
 
+  let funkyIntensityPercent = $derived(Math.round(appearanceStore.settings.funky_mode_intensity * 100));
+  let funkySpeedPercent = $derived(Math.round(appearanceStore.settings.funky_mode_speed * 100));
+  let funkyBeatEmphasisPercent = $derived(Math.round(appearanceStore.settings.funky_mode_beat_emphasis * 100));
+
+  function handleFunkyIntensityInput(e: Event) {
+    void appearanceStore.setFunkyIntensity(Number((e.target as HTMLInputElement).value) / 100);
+  }
+
+  function handleFunkySpeedInput(e: Event) {
+    void appearanceStore.setFunkySpeed(Number((e.target as HTMLInputElement).value) / 100);
+  }
+
+  function handleFunkyBeatEmphasisInput(e: Event) {
+    void appearanceStore.setFunkyBeatEmphasis(Number((e.target as HTMLInputElement).value) / 100);
+  }
+
   function handleCustomTint(e: Event) {
     void appearanceStore.setTintColor((e.target as HTMLInputElement).value);
   }
@@ -229,6 +245,61 @@
             aria-label="Couleur personnalisée"
           />
         </div>
+      {/if}
+
+      <label class="slider-row">
+        <span>Intensité</span>
+        <input type="range" min="40" max="200" step="5" value={funkyIntensityPercent} oninput={handleFunkyIntensityInput} />
+        <span class="value">{funkyIntensityPercent}%</span>
+      </label>
+
+      <label class="slider-row">
+        <span>Vitesse</span>
+        <input type="range" min="50" max="250" step="5" value={funkySpeedPercent} oninput={handleFunkySpeedInput} />
+        <span class="value">{funkySpeedPercent}%</span>
+      </label>
+
+      <label class="slider-row">
+        <span>Beat marqué</span>
+        <input
+          type="range"
+          min="100"
+          max="300"
+          step="10"
+          value={funkyBeatEmphasisPercent}
+          oninput={handleFunkyBeatEmphasisInput}
+        />
+        <span class="value">{funkyBeatEmphasisPercent}%</span>
+      </label>
+
+      <ToggleSwitch
+        title="Mode strobo"
+        desc="Flash brut, sans fondu, à la place du pulse smooth."
+        checked={appearanceStore.settings.funky_mode_strobe}
+        onchange={(v) => appearanceStore.setFunkyStrobe(v)}
+      />
+
+      {#if appearanceStore.settings.funky_mode_strobe}
+        <p class="hint strobe-warning">
+          ⚠️ Le mode strobo produit des flashs brefs et intenses sur tous vos
+          écrans — évitez-le en cas de sensibilité aux flashs lumineux
+          (épilepsie photosensible).
+        </p>
+      {/if}
+
+      <ToggleSwitch
+        title="🔥 Brûle mes yeux"
+        desc="Ajoute des faisceaux laser tournants et des projecteurs mouvants par-dessus le pulse."
+        checked={appearanceStore.settings.funky_mode_burn_eyes}
+        onchange={(v) => appearanceStore.setFunkyBurnEyes(v)}
+      />
+
+      {#if appearanceStore.settings.funky_mode_burn_eyes}
+        <p class="hint strobe-warning">
+          ⚠️ Lasers et projecteurs en mouvement constant sur tous vos écrans —
+          encore plus intense combiné au mode strobo. À éviter en cas de
+          sensibilité aux flashs lumineux.
+        </p>
       {/if}
 
       <p class="hint">
@@ -424,6 +495,12 @@
     background: rgba(255, 255, 255, 0.1);
     padding: 0.1rem 0.3rem;
     border-radius: 4px;
+  }
+
+  .strobe-warning {
+    background: rgba(234, 179, 8, 0.14);
+    color: #fde68a;
+    opacity: 1;
   }
 
   @property --funky-angle {

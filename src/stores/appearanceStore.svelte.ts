@@ -18,6 +18,11 @@ const DEFAULTS: AppearanceSettings = {
   funky_mode: false,
   funky_mode_color_source: "cover",
   funky_mode_custom_color: "#ec4899",
+  funky_mode_intensity: 1.0,
+  funky_mode_speed: 1.0,
+  funky_mode_beat_emphasis: 1.6,
+  funky_mode_strobe: false,
+  funky_mode_burn_eyes: false,
 };
 
 function createAppearanceStore() {
@@ -107,6 +112,43 @@ function createAppearanceStore() {
     await appearanceService.setFunkyCustomColor(value);
   }
 
+  let intensityDebounce: ReturnType<typeof setTimeout> | undefined;
+  async function setFunkyIntensity(value: number) {
+    settings = { ...settings, funky_mode_intensity: value };
+    clearTimeout(intensityDebounce);
+    intensityDebounce = setTimeout(() => {
+      void appearanceService.setFunkyIntensity(value);
+    }, 150);
+  }
+
+  let speedDebounce: ReturnType<typeof setTimeout> | undefined;
+  async function setFunkySpeed(value: number) {
+    settings = { ...settings, funky_mode_speed: value };
+    clearTimeout(speedDebounce);
+    speedDebounce = setTimeout(() => {
+      void appearanceService.setFunkySpeed(value);
+    }, 150);
+  }
+
+  let beatEmphasisDebounce: ReturnType<typeof setTimeout> | undefined;
+  async function setFunkyBeatEmphasis(value: number) {
+    settings = { ...settings, funky_mode_beat_emphasis: value };
+    clearTimeout(beatEmphasisDebounce);
+    beatEmphasisDebounce = setTimeout(() => {
+      void appearanceService.setFunkyBeatEmphasis(value);
+    }, 150);
+  }
+
+  async function setFunkyStrobe(value: boolean) {
+    settings = { ...settings, funky_mode_strobe: value };
+    await appearanceService.setFunkyStrobe(value);
+  }
+
+  async function setFunkyBurnEyes(value: boolean) {
+    settings = { ...settings, funky_mode_burn_eyes: value };
+    await appearanceService.setFunkyBurnEyes(value);
+  }
+
   return {
     get settings() {
       return settings;
@@ -128,6 +170,11 @@ function createAppearanceStore() {
     setFunkyMode,
     setFunkyColorSource,
     setFunkyCustomColor,
+    setFunkyIntensity,
+    setFunkySpeed,
+    setFunkyBeatEmphasis,
+    setFunkyStrobe,
+    setFunkyBurnEyes,
   };
 }
 

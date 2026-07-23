@@ -248,3 +248,28 @@ pub fn set_funky_color_source(app: AppHandle, value: String) -> AppResult<()> {
 pub fn set_funky_custom_color(app: AppHandle, value: String) -> AppResult<()> {
     appearance::set_funky_custom_color(&app, value)
 }
+
+#[tauri::command]
+pub fn set_funky_intensity(app: AppHandle, value: f32) -> AppResult<()> {
+    appearance::set_funky_intensity(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_speed(app: AppHandle, value: f32) -> AppResult<()> {
+    appearance::set_funky_speed(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_beat_emphasis(app: AppHandle, value: f32) -> AppResult<()> {
+    appearance::set_funky_beat_emphasis(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_strobe(app: AppHandle, value: bool) -> AppResult<()> {
+    appearance::set_funky_strobe(&app, value)
+}
+
+#[tauri::command]
+pub fn set_funky_burn_eyes(app: AppHandle, value: bool) -> AppResult<()> {
+    appearance::set_funky_burn_eyes(&app, value)
+}

@@ -1,7 +1,9 @@
 use tauri::{AppHandle, Emitter};
 
 use crate::errors::{AppError, AppResult};
-use crate::storage::settings::{self, AppearanceSettings};
+use crate::storage::settings::{
+    self, AppearanceSettings, FUNKY_BEAT_EMPHASIS_RANGE, FUNKY_INTENSITY_RANGE, FUNKY_SPEED_RANGE,
+};
 
 /// Broadcast whenever any appearance field changes, so both windows (widget
 /// renders it, settings shows the current state) stay in sync without
@@ -143,6 +145,44 @@ pub fn set_funky_custom_color(app: &AppHandle, value: String) -> AppResult<()> {
     validate_hex_color(&value)?;
     update(app, |a| {
         a.funky_mode_custom_color = value;
+        Ok(())
+    })
+}
+
+pub fn set_funky_intensity(app: &AppHandle, value: f32) -> AppResult<()> {
+    let clamped = value.clamp(FUNKY_INTENSITY_RANGE.0, FUNKY_INTENSITY_RANGE.1);
+    update(app, |a| {
+        a.funky_mode_intensity = clamped;
+        Ok(())
+    })
+}
+
+pub fn set_funky_speed(app: &AppHandle, value: f32) -> AppResult<()> {
+    let clamped = value.clamp(FUNKY_SPEED_RANGE.0, FUNKY_SPEED_RANGE.1);
+    update(app, |a| {
+        a.funky_mode_speed = clamped;
+        Ok(())
+    })
+}
+
+pub fn set_funky_beat_emphasis(app: &AppHandle, value: f32) -> AppResult<()> {
+    let clamped = value.clamp(FUNKY_BEAT_EMPHASIS_RANGE.0, FUNKY_BEAT_EMPHASIS_RANGE.1);
+    update(app, |a| {
+        a.funky_mode_beat_emphasis = clamped;
+        Ok(())
+    })
+}
+
+pub fn set_funky_strobe(app: &AppHandle, value: bool) -> AppResult<()> {
+    update(app, |a| {
+        a.funky_mode_strobe = value;
+        Ok(())
+    })
+}
+
+pub fn set_funky_burn_eyes(app: &AppHandle, value: bool) -> AppResult<()> {
+    update(app, |a| {
+        a.funky_mode_burn_eyes = value;
         Ok(())
     })
 }

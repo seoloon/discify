@@ -125,6 +125,11 @@ pub fn run() {
             commands::set_funky_mode,
             commands::set_funky_color_source,
             commands::set_funky_custom_color,
+            commands::set_funky_intensity,
+            commands::set_funky_speed,
+            commands::set_funky_beat_emphasis,
+            commands::set_funky_strobe,
+            commands::set_funky_burn_eyes,
         ])
         .setup(|app| {
             // Widget starts hidden (see tauri.conf.json) regardless of how
