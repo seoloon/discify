@@ -63,11 +63,12 @@ export const LAYOUTS: LayoutDefinition[] = [
     name: "Discord",
     description: "Carte façon statut Discord.",
     showControls: false,
-    // Tall enough for the 84px cover + gap + chrome-pill (~97px) to actually
-    // fit the body row without overflowing it — at 144 the cover spilled
-    // ~6px past its own box, reading as "everything sinking toward the
-    // bottom".
-    windowSize: { width: 360, height: 168 },
+    // 168 (the previous value) over-corrected a cover-overflow bug by
+    // growing the window instead of shrinking the cover, leaving the card
+    // visibly taller/gappier than the reference's lean, wide proportions.
+    // 146 restores that aspect ratio; the cover itself was sized down to
+    // actually fit it (see DiscordLayout.svelte).
+    windowSize: { width: 360, height: 146 },
   },
 ];
 

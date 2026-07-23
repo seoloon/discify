@@ -18,9 +18,11 @@
     <EqualizerBars active={playerStore.status === "playing"} count={4} height={16} />
   </div>
   <div class="body">
-    <div class="active-indicator" aria-hidden="true"></div>
     <div class="art-col">
-      <AlbumArt size={84} radius={16} />
+      <div class="art-wrap">
+        <div class="active-indicator" aria-hidden="true"></div>
+        <AlbumArt size={66} radius={13} />
+      </div>
       <span class="chrome-pill" aria-hidden="true"></span>
     </div>
     <div class="info">
@@ -51,7 +53,7 @@
        (the bar visibly overlaps/exceeds the card edge, not sitting flush
        inside it). */
     margin-left: 8px;
-    padding: 12px 16px 12px 20px;
+    padding: 10px 16px 10px 20px;
     box-sizing: border-box;
   }
 
@@ -70,26 +72,10 @@
   }
 
   .body {
-    position: relative;
     display: flex;
     gap: 14px;
     flex: 1;
     min-height: 0;
-  }
-
-  /* Positioned against .body (the cover + text row), vertically centered on
-     it rather than spanning its full height — a short pill that pokes past
-     the card's left edge, matching the reference (not a full-height bar
-     flush inside the card). */
-  .active-indicator {
-    position: absolute;
-    left: -23px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 8px;
-    height: 55%;
-    border-radius: 4px;
-    background: #fff;
   }
 
   .art-col {
@@ -97,14 +83,33 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
+  /* Positioned against .art-wrap (just the cover) rather than .body or
+     .art-col — those also include the chrome-pill below the cover, which
+     pulls their own vertical center a few px lower than the cover's actual
+     center, throwing the bar visibly out of alignment with it. */
+  .art-wrap {
+    position: relative;
+  }
+
+  .active-indicator {
+    position: absolute;
+    left: -23px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 60%;
+    border-radius: 4px;
+    background: #fff;
+  }
+
   .chrome-pill {
-    width: 46px;
-    height: 5px;
-    border-radius: 3px;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
     background: #4a4d54;
   }
 
