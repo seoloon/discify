@@ -114,7 +114,16 @@ async fn tick(
 
     let _ = app.emit(EVENT_NAME, event);
 
-    if widget_visible.get() {
+    if hide_state.auto_hidden {
+        // Paused and hidden by our own hide-on-pause automation: showing
+        // back is only ever gated on *detecting* the resume, since
+        // `apply_hide_on_pause` above already reveals it the instant
+        // `is_playing` flips true with no extra delay of its own. Poll at
+        // the fast cadence here instead of falling through to the generic
+        // hidden-widget throttle below, so resuming playback feels
+        // immediate rather than lagging behind by up to `POLL_HIDDEN_FLOOR`.
+        POLL_ACTIVE
+    } else if widget_visible.get() {
         next_interval
     } else {
         next_interval.max(POLL_HIDDEN_FLOOR)
