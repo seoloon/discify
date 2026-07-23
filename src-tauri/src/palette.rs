@@ -4,7 +4,30 @@ use std::sync::{Mutex, OnceLock};
 use image::GenericImageView;
 use serde::Serialize;
 
-use crate::errors::AppResult;
+use crate::errors::{AppError, AppResult};
+
+/// Spotify's own image CDN — the only host this command will ever fetch
+/// from. `image_url` arrives here via a Tauri command, i.e. straight from
+/// whatever JS is running in the webview; without this allowlist the backend
+/// would happily issue an HTTP GET to *any* URL a caller supplies (arbitrary
+/// internal network addresses, cloud metadata endpoints, etc.) — a classic
+/// SSRF, and one running with the Rust backend's own network access rather
+/// than the webview's CSP-restricted one. Matches the `img-src` entry
+/// already allowlisted for this same host in `tauri.conf.json`.
+const ALLOWED_IMAGE_HOST: &str = "i.scdn.co";
+
+fn validate_image_url(image_url: &str) -> AppResult<()> {
+    let parsed = url::Url::parse(image_url)
+        .map_err(|_| AppError::Settings("URL de pochette invalide.".into()))?;
+    let host_ok = parsed.host_str() == Some(ALLOWED_IMAGE_HOST);
+    if parsed.scheme() == "https" && host_ok {
+        Ok(())
+    } else {
+        Err(AppError::Settings(format!(
+            "URL de pochette refusée (hôte attendu : {ALLOWED_IMAGE_HOST})."
+        )))
+    }
+}
 
 /// Extraction runs on a small thumbnail, not the full album art — plenty
 /// accurate for "dominant/secondary/accent" and much cheaper than analyzing
@@ -29,6 +52,8 @@ fn cache() -> &'static Mutex<HashMap<String, Palette>> {
 }
 
 pub async fn extract(image_url: &str) -> AppResult<Palette> {
+    validate_image_url(image_url)?;
+
     if let Some(cached) = cache()
         .lock()
         .expect("palette cache lock poisoned")
@@ -38,7 +63,16 @@ pub async fn extract(image_url: &str) -> AppResult<Palette> {
         return Ok(cached);
     }
 
-    let bytes = reqwest::get(image_url).await?.bytes().await?;
+    // Shared, timeout-configured client — a bare `reqwest::get()` builds a
+    // fresh client with no timeout, so a stalled connection here would hang
+    // this call forever (same class of bug already fixed for every other
+    // network call in the app; see rate_limit::REQUEST_TIMEOUT).
+    let bytes = crate::spotify::rate_limit::http_client()
+        .get(image_url)
+        .send()
+        .await?
+        .bytes()
+        .await?;
     let palette = tokio::task::spawn_blocking(move || compute_palette(&bytes))
         .await
         .map_err(|e| crate::errors::AppError::Settings(format!("Analyse d'image annulée : {e}")))??;
@@ -94,7 +128,7 @@ fn compute_palette(bytes: &[u8]) -> AppResult<Palette> {
             (count, ((r / count) as u8, (g / count) as u8, (b / count) as u8))
         })
         .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
 
     let dominant = ranked[0].1;
     // Accent/secondary are *derived from the dominant color itself* (same
@@ -104,7 +138,7 @@ fn compute_palette(bytes: &[u8]) -> AppResult<Palette> {
     // which read as a basically random accent color unrelated to what
     // anyone would call "the dominant color of this cover".
     let (h, s, l) = rgb_to_hsl(dominant);
-    let accent = hsl_to_rgb(h, s.max(0.35).min(1.0), l.clamp(0.35, 0.65));
+    let accent = hsl_to_rgb(h, s.clamp(0.35, 1.0), l.clamp(0.35, 0.65));
     let secondary = hsl_to_rgb(h, s * 0.6, (l * 0.7).clamp(0.1, 0.85));
 
     Ok(Palette {
@@ -196,6 +230,32 @@ fn relative_luminance((r, g, b): (u8, u8, u8)) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_a_real_spotify_cdn_url() {
+        assert!(validate_image_url("https://i.scdn.co/image/ab67616d0000b273abc123").is_ok());
+    }
+
+    #[test]
+    fn rejects_non_spotify_hosts() {
+        // The SSRF case this guards against: an attacker-controlled or
+        // internal-network URL smuggled in through the image_url argument.
+        assert!(validate_image_url("https://evil.example.com/image.jpg").is_err());
+        assert!(validate_image_url("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(validate_image_url("http://localhost:9999/internal").is_err());
+    }
+
+    #[test]
+    fn rejects_non_https_scheme_even_for_the_right_host() {
+        assert!(validate_image_url("http://i.scdn.co/image/abc123").is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_urls() {
+        assert!(validate_image_url("not a url").is_err());
+        assert!(validate_image_url("").is_err());
+        assert!(validate_image_url("javascript:alert(1)").is_err());
+    }
 
     fn approx_eq((r1, g1, b1): (u8, u8, u8), (r2, g2, b2): (u8, u8, u8), tolerance: i16) {
         assert!((r1 as i16 - r2 as i16).abs() <= tolerance, "r: {r1} vs {r2}");
