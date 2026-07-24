@@ -265,6 +265,11 @@ pub fn set_funky_beat_emphasis(app: AppHandle, value: f32) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub fn set_funky_beat_emphasis_enabled(app: AppHandle, value: bool) -> AppResult<()> {
+    appearance::set_funky_beat_emphasis_enabled(&app, value)
+}
+
+#[tauri::command]
 pub fn set_funky_strobe(app: AppHandle, value: bool) -> AppResult<()> {
     appearance::set_funky_strobe(&app, value)
 }

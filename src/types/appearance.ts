@@ -25,6 +25,8 @@ export interface AppearanceSettings {
   funky_mode_speed: number;
   /** How much stronger the beat-4 downbeat flash is than the other beats. */
   funky_mode_beat_emphasis: number;
+  /** Turns the beat-4 downbeat emphasis on/off entirely. */
+  funky_mode_beat_emphasis_enabled: boolean;
   /** Hard on/off flash instead of a smooth eased pulse. */
   funky_mode_strobe: boolean;
   /** Rotating laser beams + drifting spotlight cones layered on top. */

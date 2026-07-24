@@ -128,6 +128,7 @@ pub fn run() {
             commands::set_funky_intensity,
             commands::set_funky_speed,
             commands::set_funky_beat_emphasis,
+            commands::set_funky_beat_emphasis_enabled,
             commands::set_funky_strobe,
             commands::set_funky_burn_eyes,
         ])

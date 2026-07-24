@@ -259,18 +259,27 @@
         <span class="value">{funkySpeedPercent}%</span>
       </label>
 
-      <label class="slider-row">
-        <span>Beat marqué</span>
-        <input
-          type="range"
-          min="100"
-          max="300"
-          step="10"
-          value={funkyBeatEmphasisPercent}
-          oninput={handleFunkyBeatEmphasisInput}
-        />
-        <span class="value">{funkyBeatEmphasisPercent}%</span>
-      </label>
+      <ToggleSwitch
+        title="Beat marqué"
+        desc="Le 4e temps de la mesure frappe plus fort que les autres."
+        checked={appearanceStore.settings.funky_mode_beat_emphasis_enabled}
+        onchange={(v) => appearanceStore.setFunkyBeatEmphasisEnabled(v)}
+      />
+
+      {#if appearanceStore.settings.funky_mode_beat_emphasis_enabled}
+        <label class="slider-row">
+          <span>Intensité du beat</span>
+          <input
+            type="range"
+            min="100"
+            max="300"
+            step="10"
+            value={funkyBeatEmphasisPercent}
+            oninput={handleFunkyBeatEmphasisInput}
+          />
+          <span class="value">{funkyBeatEmphasisPercent}%</span>
+        </label>
+      {/if}
 
       <ToggleSwitch
         title="Mode strobo"

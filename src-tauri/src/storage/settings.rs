@@ -93,9 +93,14 @@ pub struct AppearanceSettings {
     #[serde(default = "default_funky_speed")]
     pub funky_mode_speed: f32,
     /// How much stronger the beat-4 downbeat flash is than the other three
-    /// beats in the bar, on top of `funky_mode_intensity`.
+    /// beats in the bar, on top of `funky_mode_intensity`. Only applied while
+    /// `funky_mode_beat_emphasis_enabled` is on.
     #[serde(default = "default_funky_beat_emphasis")]
     pub funky_mode_beat_emphasis: f32,
+    /// Turns the beat-4 downbeat emphasis on/off entirely — off makes every
+    /// beat hit the same, no bigger flash on the downbeat.
+    #[serde(default = "default_true")]
+    pub funky_mode_beat_emphasis_enabled: bool,
     /// Swaps the smooth eased pulse for a hard on/off strobe: no fade
     /// between keyframes, just an instant flash.
     #[serde(default)]
@@ -165,6 +170,7 @@ impl Default for AppearanceSettings {
             funky_mode_intensity: default_funky_intensity(),
             funky_mode_speed: default_funky_speed(),
             funky_mode_beat_emphasis: default_funky_beat_emphasis(),
+            funky_mode_beat_emphasis_enabled: true,
             funky_mode_strobe: false,
             funky_mode_burn_eyes: false,
         }

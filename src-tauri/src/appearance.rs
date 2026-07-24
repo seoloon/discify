@@ -173,6 +173,13 @@ pub fn set_funky_beat_emphasis(app: &AppHandle, value: f32) -> AppResult<()> {
     })
 }
 
+pub fn set_funky_beat_emphasis_enabled(app: &AppHandle, value: bool) -> AppResult<()> {
+    update(app, |a| {
+        a.funky_mode_beat_emphasis_enabled = value;
+        Ok(())
+    })
+}
+
 pub fn set_funky_strobe(app: &AppHandle, value: bool) -> AppResult<()> {
     update(app, |a| {
         a.funky_mode_strobe = value;

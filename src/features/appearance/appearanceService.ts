@@ -65,6 +65,10 @@ export async function setFunkyBeatEmphasis(value: number): Promise<void> {
   return invoke("set_funky_beat_emphasis", { value });
 }
 
+export async function setFunkyBeatEmphasisEnabled(value: boolean): Promise<void> {
+  return invoke("set_funky_beat_emphasis_enabled", { value });
+}
+
 export async function setFunkyStrobe(value: boolean): Promise<void> {
   return invoke("set_funky_strobe", { value });
 }

@@ -21,6 +21,7 @@ const DEFAULTS: AppearanceSettings = {
   funky_mode_intensity: 1.0,
   funky_mode_speed: 1.0,
   funky_mode_beat_emphasis: 1.6,
+  funky_mode_beat_emphasis_enabled: true,
   funky_mode_strobe: false,
   funky_mode_burn_eyes: false,
 };
@@ -139,6 +140,11 @@ function createAppearanceStore() {
     }, 150);
   }
 
+  async function setFunkyBeatEmphasisEnabled(value: boolean) {
+    settings = { ...settings, funky_mode_beat_emphasis_enabled: value };
+    await appearanceService.setFunkyBeatEmphasisEnabled(value);
+  }
+
   async function setFunkyStrobe(value: boolean) {
     settings = { ...settings, funky_mode_strobe: value };
     await appearanceService.setFunkyStrobe(value);
@@ -173,6 +179,7 @@ function createAppearanceStore() {
     setFunkyIntensity,
     setFunkySpeed,
     setFunkyBeatEmphasis,
+    setFunkyBeatEmphasisEnabled,
     setFunkyStrobe,
     setFunkyBurnEyes,
   };

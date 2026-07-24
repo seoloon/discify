@@ -50,7 +50,11 @@
   let barMs = $derived(beatMs * 4);
 
   let intensity = $derived(appearanceStore.settings.funky_mode_intensity);
-  let beatEmphasis = $derived(appearanceStore.settings.funky_mode_beat_emphasis);
+  let beatEmphasisEnabled = $derived(appearanceStore.settings.funky_mode_beat_emphasis_enabled);
+  // Forced to 1 (no extra scaling) while the toggle is off, regardless of the
+  // slider's stored value — same effect as "beat_emphasis: 100%" but without
+  // touching the setting the slider will show again once re-enabled.
+  let beatEmphasis = $derived(beatEmphasisEnabled ? appearanceStore.settings.funky_mode_beat_emphasis : 1);
   let strobe = $derived(appearanceStore.settings.funky_mode_strobe);
   let burnEyes = $derived(appearanceStore.settings.funky_mode_burn_eyes);
 
@@ -153,17 +157,27 @@
         ? lighten(customColor, 0.45)
         : (palette?.dominant ?? "#1db954"),
   );
+
+  // The 75% (beat 4) keyframe stop reuses the exact same base sizes as the
+  // other "on" beats, just multiplied by --funky-beat-emphasis — so at 1x
+  // (i.e. the toggle off) it renders pixel-for-pixel identical to beats 1-3,
+  // no lingering asymmetry. What otherwise made beat 4 visually distinct even
+  // at 1x (a second color instead of the other beats' transparent secondary
+  // layer) is gated through these two colors instead of baked into the
+  // keyframes, so disabling the toggle really does erase every trace of it.
+  let beatColor = $derived(beatEmphasisEnabled ? glowColor2 : glowColor);
+  let beatSecondary = $derived(beatEmphasisEnabled ? glowColor : "transparent");
 </script>
 
 <div
   class="funky-border"
   class:active
   class:strobe
-  style={`--funky-color: ${glowColor}; --funky-color-2: ${glowColor2}; --funky-bar: ${barMs}ms; --funky-delay: ${phaseDelayMs}ms; --funky-intensity: ${intensity}; --funky-beat-emphasis: ${beatEmphasis};`}
+  style={`--funky-color: ${glowColor}; --funky-bar: ${barMs}ms; --funky-delay: ${phaseDelayMs}ms; --funky-intensity: ${intensity}; --funky-beat-emphasis: ${beatEmphasis}; --funky-beat-color: ${beatColor}; --funky-beat-secondary: ${beatSecondary};`}
 ></div>
 
 {#if burnEyes && active}
-  <div class="burn-eyes">
+  <div class="burn-eyes" style={`--funky-intensity: ${intensity};`}>
     {#each LASERS as laser (laser.id)}
       <div
         class="laser"
@@ -220,7 +234,9 @@
      downbeat flash — a flat every-beat pulse reads as a metronome, this
      reads as a nightclub. Every size scales with --funky-intensity; the
      downbeat flash (75%) additionally scales with --funky-beat-emphasis on
-     top of that. */
+     top of that, and reuses beats 1-3's own base sizes/colors so it becomes
+     genuinely indistinguishable from them when that's 1 (toggle off) —
+     see --funky-beat-color/--funky-beat-secondary above. */
   @keyframes funky-pulse {
     0%,
     100% {
@@ -255,10 +271,10 @@
     }
     75% {
       box-shadow:
-        inset 0 0 calc(130px * var(--funky-intensity) * var(--funky-beat-emphasis))
-          calc(28px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-color-2),
-        inset 0 0 calc(240px * var(--funky-intensity) * var(--funky-beat-emphasis))
-          calc(80px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-color);
+        inset 0 0 calc(55px * var(--funky-intensity) * var(--funky-beat-emphasis))
+          calc(10px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-beat-color),
+        inset 0 0 calc(110px * var(--funky-intensity) * var(--funky-beat-emphasis))
+          calc(30px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-beat-secondary);
     }
     87.5% {
       box-shadow:
@@ -288,10 +304,10 @@
     }
     75% {
       box-shadow:
-        inset 0 0 calc(240px * var(--funky-intensity) * var(--funky-beat-emphasis))
-          calc(80px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-color-2),
-        inset 0 0 calc(460px * var(--funky-intensity) * var(--funky-beat-emphasis))
-          calc(180px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-color);
+        inset 0 0 calc(180px * var(--funky-intensity) * var(--funky-beat-emphasis))
+          calc(60px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-beat-color),
+        inset 0 0 calc(360px * var(--funky-intensity) * var(--funky-beat-emphasis))
+          calc(140px * var(--funky-intensity) * var(--funky-beat-emphasis)) var(--funky-color);
     }
   }
 
@@ -305,7 +321,11 @@
   /* A long, thin gradient bar rotating around its own anchor point (set via
      top/left on the element itself) — reads as a laser sweeping the room.
      `screen` blending lets overlapping beams/spotlights add up like real
-     light instead of just stacking flat colors on top of each other. */
+     light instead of just stacking flat colors on top of each other.
+     Deliberately not scaled by --funky-intensity (unlike .spotlight below) —
+     a laser is a thin, sharp line; it doesn't get "more intense" so much as
+     just thicker/blurrier, which reads as a rendering artifact rather than
+     more impact. */
   .laser {
     position: absolute;
     width: 250vmax;
@@ -335,35 +355,37 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 55vmax;
-    height: 55vmax;
-    margin-top: -27.5vmax;
-    margin-left: -27.5vmax;
+    width: calc(55vmax * var(--funky-intensity, 1));
+    height: calc(55vmax * var(--funky-intensity, 1));
     border-radius: 50%;
     background: radial-gradient(circle, var(--spot-color) 0%, transparent 62%);
     filter: blur(4px);
-    opacity: 0.32;
+    opacity: calc(0.32 * var(--funky-intensity, 1));
     mix-blend-mode: screen;
     animation-name: spotlight-drift;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
   }
 
+  /* Centering (translate -50%/-50%, relative to the element's own size) is
+     combined with the drift offset in the same transform so the spotlight
+     stays centered on its drift path regardless of how --funky-intensity
+     scales its width/height above. */
   @keyframes spotlight-drift {
     0% {
-      transform: translate(-38vw, -28vh) scale(0.8);
+      transform: translate(-50%, -50%) translate(-38vw, -28vh) scale(0.8);
     }
     25% {
-      transform: translate(34vw, -22vh) scale(1.15);
+      transform: translate(-50%, -50%) translate(34vw, -22vh) scale(1.15);
     }
     50% {
-      transform: translate(28vw, 30vh) scale(0.85);
+      transform: translate(-50%, -50%) translate(28vw, 30vh) scale(0.85);
     }
     75% {
-      transform: translate(-32vw, 24vh) scale(1.2);
+      transform: translate(-50%, -50%) translate(-32vw, 24vh) scale(1.2);
     }
     100% {
-      transform: translate(-38vw, -28vh) scale(0.8);
+      transform: translate(-50%, -50%) translate(-38vw, -28vh) scale(0.8);
     }
   }
 </style>
