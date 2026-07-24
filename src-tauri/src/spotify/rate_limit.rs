@@ -1,3 +1,4 @@
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -18,11 +19,23 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The only way an HTTP client should be constructed anywhere in this crate —
 /// see [`REQUEST_TIMEOUT`] for why a bare `reqwest::Client::new()` is unsafe
 /// to use for Spotify calls.
+///
+/// Built once and cloned out of a static rather than constructed fresh per
+/// call: `reqwest::Client` is an `Arc`-backed handle onto a connection pool,
+/// so a fresh one here meant every poll tick (as often as every 2s) paid for
+/// a brand new pool and a fresh TLS handshake instead of reusing a
+/// keep-alive connection to Spotify's API — needless CPU/network churn for
+/// the app's most frequent background work.
 pub fn http_client() -> reqwest::Client {
-    reqwest::ClientBuilder::new()
-        .timeout(REQUEST_TIMEOUT)
-        .build()
-        .expect("reqwest client with a static timeout should always build")
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::ClientBuilder::new()
+                .timeout(REQUEST_TIMEOUT)
+                .build()
+                .expect("reqwest client with a static timeout should always build")
+        })
+        .clone()
 }
 
 /// Retries `attempt` while honoring Spotify's `Retry-After` header on 429

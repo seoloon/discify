@@ -8,7 +8,7 @@ mod window;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, WindowEvent, Wry};
+use tauri::{Manager, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use spotify::playback::WidgetVisibility;
@@ -232,10 +232,7 @@ pub fn run() {
                         app.state::<WidgetVisibility>().set(false);
                     }
                     "open_settings" => {
-                        if let Some(w) = app.get_webview_window(SETTINGS_LABEL) {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
+                        window::settings::show(app);
                     }
                     "toggle_lock" => {
                         let next = toggle_lock_handle.is_checked().unwrap_or(false);
@@ -264,18 +261,6 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
-
-            // Closing the settings window should hide it, not tear down the app —
-            // the tray + widget window must keep running headless.
-            if let Some(settings_window) = app.get_webview_window(SETTINGS_LABEL) {
-                let settings_handle = settings_window.clone();
-                settings_window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = settings_handle.hide();
-                    }
-                });
-            }
 
             Ok(())
         })
