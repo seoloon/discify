@@ -27,7 +27,14 @@ const POLL_UNCONFIGURED: Duration = Duration::from_secs(15);
 /// through Spotify's rate limit or look like abusive traffic).
 const FAST_RESUME_WINDOW: Duration = Duration::from_secs(120);
 
+/// Fade+scale duration for the hide-on-pause reveal/hide transition. Mirrored
+/// exactly by the CSS transition in `widget/App.svelte` — the two must match,
+/// since the widget's native `window.hide()` is deliberately delayed by this
+/// long so the fade has time to finish before the window actually vanishes.
+const REVEAL_ANIM: Duration = Duration::from_millis(240);
+
 pub const EVENT_NAME: &str = "player://update";
+pub const VISIBILITY_EVENT: &str = "widget://visibility";
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -35,6 +42,19 @@ pub enum PlayerEvent {
     Playing { state: PlaybackState },
     Idle,
     Error { message: String },
+}
+
+/// Tells the frontend to play the matching CSS transition around a
+/// hide-on-pause visibility change, so the widget fades+shrinks out and back
+/// in instead of instantly popping in/out of existence.
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum VisibilityEvent {
+    /// About to hide: play the exit transition. The real `window.hide()`
+    /// follows after `REVEAL_ANIM`, once content has already faded out.
+    Hiding,
+    /// Just shown again after an auto-hide: play the entrance transition.
+    Shown,
 }
 
 /// Shared flag toggled by window show/hide (tray menu today, widget/window
@@ -81,14 +101,8 @@ pub fn spawn(app: AppHandle, widget_visible: WidgetVisibility) {
     tauri::async_runtime::spawn(async move {
         let mut last_track_id: Option<String> = None;
         let mut hide_state = HideOnPauseState::default();
-        // The widget starts hidden (see tauri.conf.json) so autostarting
-        // with the session never flashes it before Spotify is even open.
-        // `reveal_pending` stays true until the first tick that sees music
-        // actually playing — at that point it's a one-shot, and visibility
-        // reverts to being governed by hide-on-pause / manual show-hide.
-        let mut reveal_pending = !widget_visible.get();
         loop {
-            let interval = tick(&app, &mut last_track_id, &widget_visible, &mut hide_state, &mut reveal_pending).await;
+            let interval = tick(&app, &mut last_track_id, &widget_visible, &mut hide_state).await;
             tokio::time::sleep(interval).await;
         }
     });
@@ -99,7 +113,6 @@ async fn tick(
     last_track_id: &mut Option<String>,
     widget_visible: &WidgetVisibility,
     hide_state: &mut HideOnPauseState,
-    reveal_pending: &mut bool,
 ) -> Duration {
     let Ok(loaded_settings) = settings::load(app) else {
         return POLL_UNCONFIGURED;
@@ -126,7 +139,6 @@ async fn tick(
         Err(e) => (PlayerEvent::Error { message: e.to_string() }, POLL_IDLE, false),
     };
 
-    apply_initial_reveal(app, is_playing, reveal_pending, widget_visible);
     apply_hide_on_pause(app, &window_settings, is_playing, hide_state, widget_visible);
 
     let _ = app.emit(EVENT_NAME, event);
@@ -148,32 +160,6 @@ async fn tick(
     }
 }
 
-/// One-shot: the first time playback is actually detected, shows the widget
-/// if it isn't already visible (e.g. shown manually via the tray while
-/// waiting). Does nothing on every subsequent tick once resolved, so it
-/// never fights a later manual hide or the hide-on-pause automation.
-fn apply_initial_reveal(
-    app: &AppHandle,
-    is_playing: bool,
-    reveal_pending: &mut bool,
-    widget_visible: &WidgetVisibility,
-) {
-    if !*reveal_pending {
-        return;
-    }
-    if widget_visible.get() {
-        *reveal_pending = false;
-        return;
-    }
-    if is_playing {
-        if let Some(w) = app.get_webview_window(crate::WIDGET_LABEL) {
-            let _ = w.show();
-            widget_visible.set(true);
-        }
-        *reveal_pending = false;
-    }
-}
-
 fn apply_hide_on_pause(
     app: &AppHandle,
     window_settings: &WindowSettings,
@@ -188,6 +174,7 @@ fn apply_hide_on_pause(
                 let _ = w.show();
                 widget_visible.set(true);
             }
+            let _ = app.emit(VISIBILITY_EVENT, VisibilityEvent::Shown);
             hide_state.auto_hidden = false;
         }
         return;
@@ -196,10 +183,19 @@ fn apply_hide_on_pause(
     let since = hide_state.paused_since.get_or_insert_with(Instant::now);
     let delay = Duration::from_secs(window_settings.hide_on_pause_delay_seconds as u64);
     if !hide_state.auto_hidden && since.elapsed() >= delay {
+        widget_visible.set(false);
+        hide_state.auto_hidden = true;
+        let _ = app.emit(VISIBILITY_EVENT, VisibilityEvent::Hiding);
+        // Deferred rather than immediate: hiding right away would cut the
+        // frontend's fade-out off mid-animation instead of letting it finish
+        // (invisibly) before the window actually disappears. Poll ticks are
+        // seconds apart, far longer than REVEAL_ANIM, so this can't race a
+        // resume that flips the widget back on in the meantime.
         if let Some(w) = app.get_webview_window(crate::WIDGET_LABEL) {
-            let _ = w.hide();
-            widget_visible.set(false);
-            hide_state.auto_hidden = true;
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(REVEAL_ANIM).await;
+                let _ = w.hide();
+            });
         }
     }
 }

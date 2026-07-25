@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
   import { PhysicalPosition } from "@tauri-apps/api/dpi";
   import { playerStore } from "../stores/playerStore.svelte";
   import { windowStore } from "../stores/windowStore.svelte";
@@ -214,16 +215,30 @@
     }
   });
 
+  // Mirrors the fade+scale-down/up the backend's hide-on-pause automation
+  // plays before/after the native window actually hides or reappears (see
+  // `spotify::playback::VISIBILITY_EVENT` — its `REVEAL_ANIM` duration must
+  // match the CSS transition below), so the widget eases in and out instead
+  // of instantly popping.
+  let revealPhase = $state<"visible" | "hidden">("visible");
+  let unlistenVisibility: UnlistenFn | null = null;
+
   onMount(() => {
     void playerStore.init();
     void windowStore.init();
     void appearanceStore.init();
+    void listen<{ type: "hiding" | "shown" }>("widget://visibility", (e) => {
+      revealPhase = e.payload.type === "hiding" ? "hidden" : "visible";
+    }).then((fn) => {
+      unlistenVisibility = fn;
+    });
   });
 
   onDestroy(() => {
     playerStore.dispose();
     windowStore.dispose();
     appearanceStore.dispose();
+    unlistenVisibility?.();
   });
 
   let copiedError = $state(false);
@@ -248,6 +263,7 @@
   bind:this={rootEl}
   class="viewport"
   class:locked={windowStore.locked}
+  class:reveal-hidden={revealPhase === "hidden"}
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
   onpointerup={handlePointerUp}
@@ -339,6 +355,17 @@
     user-select: none;
     touch-action: none;
     cursor: grab;
+    opacity: 1;
+    transform: scale(1);
+    /* Must match spotify::playback::REVEAL_ANIM on the backend. */
+    transition: opacity 240ms ease, transform 240ms ease;
+  }
+
+  /* Applied right before the backend hides the window on pause, and cleared
+     right after it shows it back — see the `widget://visibility` listener. */
+  .viewport.reveal-hidden {
+    opacity: 0;
+    transform: scale(0.85);
   }
 
   .viewport:active {

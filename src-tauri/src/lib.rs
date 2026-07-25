@@ -133,11 +133,12 @@ pub fn run() {
             commands::set_funky_burn_eyes,
         ])
         .setup(|app| {
-            // Widget starts hidden (see tauri.conf.json) regardless of how
-            // the app was launched — `spotify::playback`'s first-play
-            // reveal is what shows it, so autostarting with the session
-            // never flashes an empty widget before Spotify is even open.
-            let widget_visible = WidgetVisibility::new(false);
+            // Widget starts visible (see tauri.conf.json) regardless of how
+            // the app was launched — even with nothing playing yet, so it
+            // reads as a normal app window from the moment the process
+            // starts rather than an invisible process that only manifests a
+            // window later, in reaction to a background network event.
+            let widget_visible = WidgetVisibility::new(true);
             app.manage(widget_visible.clone());
             spotify::playback::spawn(app.handle().clone(), widget_visible.clone());
 

@@ -1,6 +1,6 @@
 [package]
 name = "discify"
-version = "0.2.1"
+version = "0.2.2"
 description = "Widget Spotify desktop personnalisable"
 authors = ["Seoloon"]
 edition = "2024"

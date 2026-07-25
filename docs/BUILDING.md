@@ -87,6 +87,48 @@ pendant le développement — à valider avant publication.
   un environnement de bureau qui supporte les icônes de zone de
   notification (pas garanti sur tous les compositeurs Wayland minimalistes).
 
+## Windows : faux positif antivirus
+
+Un `.exe` Tauri non signé peut être bloqué par certains antivirus (ESET
+notamment) sans nom de détection précis dans la notification — c'est un
+score heuristique/réputation, pas une signature virale concrète. Discify
+combine plusieurs comportements légitimes mais qui, pris ensemble,
+ressemblent au profil générique d'un RAT/infostealer aux yeux d'un moteur
+heuristique : serveur HTTP loopback pour le callback OAuth (`spotify/auth.rs`),
+écriture dans le trousseau système (`keyring`), démarrage automatique via
+registre (`tauri-plugin-autostart`), raccourci clavier global, et fenêtres
+overlay invisibles/click-through sur chaque écran (Funky Mode). Rien de
+malveillant, mais aucun signal de confiance (signature, réputation) pour
+contrebalancer.
+
+Ce qui a déjà été fait :
+
+- `bundle.publisher`/`copyright`/`shortDescription`/`category` dans
+  `tauri.conf.json` remplissent les métadonnées Windows du binaire
+  (`CompanyName`, `LegalCopyright`, `FileDescription`) — un exécutable sans
+  ces informations se comporte comme un fichier anonyme aux yeux des
+  moteurs de réputation.
+
+Ce qui reste la vraie solution (nécessite une décision/un budget, pas du
+code) : **signer le binaire**. Un certificat Authenticode traditionnel
+fonctionne, mais [Azure Trusted
+Signing](https://learn.microsoft.com/fr-fr/azure/trusted-signing/overview)
+(~10 $/mois, pensé pour les devs indé) ou
+[SignPath.io](https://signpath.io/) (gratuit pour les projets open source)
+sont plus accessibles. Tauri supporte la signature via `bundle.windows.signCommand`
+(v2) pour brancher un outil de signature externe sans stocker de clé privée
+localement.
+
+En attendant, si un ami est bloqué par ESET :
+
+1. Demander le nom exact de la détection (pas juste la notification, mais
+   ESET → Outils → Fichiers journaux → Détections) — un "GenKryptik"/"suspicious
+   application" générique confirme l'hypothèse heuristique ci-dessus.
+2. Soumettre le binaire comme faux positif via le [formulaire ESET
+   dédié](https://www.eset.com/int/support/false-positive/) — la plupart
+   des faux positifs heuristiques sont corrigés en quelques jours une fois
+   remontés.
+
 ## Checklist avant publication
 
 - [ ] `cargo test` (backend) et `npm test` (frontend) passent.
