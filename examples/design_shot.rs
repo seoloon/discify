@@ -1,7 +1,7 @@
 //! Renders a preset with the design demo data (docs/design/README.md) to
 //! `<out>/mine-<layout>-<sombre|clair|magic>[-<extra>].png`, for side-by-side
 //! checks against docs/design/reference/presets/<layout>-*.png:
-//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|long|canvas|vinyl|none|glow|blur]`
+//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|long|playing|canvas|vinyl|none|glow|blur]`
 use discify::layouts;
 use discify::ui::{Look, Now, Theme, WidgetWindow};
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
@@ -49,6 +49,7 @@ fn main() {
     now.set_cover(Image::from_rgba8(cover.clone()));
     now.set_has_cover(true);
     now.set_has_track(extra != "empty");
+    now.set_playing(extra == "playing");
     let look = ui.global::<Look>();
     if ["canvas", "vinyl", "none"].contains(&extra.as_str()) {
         look.set_cover_shape(extra.as_str().into());

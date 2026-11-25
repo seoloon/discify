@@ -107,6 +107,8 @@ export global Now {
     in-out property <bool> has-track;
     in-out property <float> progress;
     in-out property <bool> playing;
+    // The widget window is visible: gates timer-driven animations.
+    in-out property <bool> shown: true;
     in-out property <string> position-text;
     in-out property <string> duration-text;
 }

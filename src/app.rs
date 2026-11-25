@@ -117,7 +117,9 @@ pub fn duration() -> Option<Duration> {
 /// Run the 16 ms progress ticker only while playing and visible.
 pub fn visibility_changed() {
     update_progress();
-    let run = is_playing() && widget_window::is_visible();
+    let shown = widget_window::is_visible();
+    with_ui(|ui| ui.global::<Now>().set_shown(shown));
+    let run = is_playing() && shown;
     TICKER.with(|t| match (run, t.running()) {
         (true, false) => t.start(TimerMode::Repeated, TICK, update_progress),
         (false, true) => t.stop(),
