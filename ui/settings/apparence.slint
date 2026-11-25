@@ -1,0 +1,274 @@
+// Section Apparence (reglages.md, reference/settings/apparence.html).
+import { Tokens } from "../theme.slint";
+import { Prefs } from "prefs.slint";
+import { Group, GroupLabel, SectionHeader, Segmented, SettingRow, SliderRow, Swatches, Toggle } from "../components/controls.slint";
+
+// Preset silhouette at its real proportions (`w` x `h` px, cover `c` px).
+struct Preset {
+    id: string,
+    name: string,
+    w: float,
+    h: float,
+    c: float,
+    r: float,
+    column: bool,
+    round: bool,
+}
+
+component PresetCard {
+    in property <Preset> p;
+    in property <bool> selected;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: p.name;
+    accessible-checkable: true;
+    accessible-checked: selected;
+    accessible-action-default => {
+        clicked();
+    }
+    Rectangle {
+        border-radius: 10px;
+        background: root.selected ? Tokens.set-selected-bg : Tokens.set-card;
+        border-width: 1.5px;
+        border-color: root.selected ? Tokens.set-selected : transparent;
+    }
+
+    VerticalLayout {
+        padding: 7.5px;
+        padding-bottom: 9.5px;
+        spacing: 7px;
+        Rectangle {
+            height: 58px;
+            border-radius: 7px;
+            background: Tokens.set-thumb-bg;
+            Rectangle {
+                width: root.p.w * 1px;
+                height: root.p.h * 1px;
+                border-radius: root.p.r * 1px;
+                background: Tokens.set-thumb-surface;
+                clip: true;
+                property <length> c: root.p.c * 1px;
+                Rectangle {
+                    x: root.p.column ? (parent.width - parent.c) / 2 : 3px;
+                    y: root.p.column ? 3px : (parent.height - parent.c) / 2;
+                    width: parent.c;
+                    height: parent.c;
+                    border-radius: root.p.round ? self.width / 2 : 2px;
+                    background: Tokens.set-selected;
+                }
+
+                // Title, artist and amber progress, centred in the text area.
+                Rectangle {
+                    x: root.p.column ? 3px : 6px + parent.c;
+                    y: root.p.column ? 6px + parent.c : 3px;
+                    width: root.p.column ? parent.width - 6px : parent.width - 9px - parent.c;
+                    height: root.p.column ? parent.height - 9px - parent.c : parent.height - 6px;
+                    Rectangle {
+                        x: 0;
+                        y: (parent.height - 10px) / 2;
+                        width: parent.width * 80%;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: Tokens.set-thumb-line;
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: (parent.height - 10px) / 2 + 4px;
+                        width: parent.width * 55%;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: Tokens.set-thumb-line2;
+                    }
+
+                    Rectangle {
+                        x: 0;
+                        y: (parent.height - 10px) / 2 + 8px;
+                        width: parent.width;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: Tokens.accent-default;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.p.name;
+            font-size: 12px;
+            font-weight: 600;
+            color: Tokens.set-fg;
+            horizontal-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component ApparenceSection {
+    property <[Preset]> presets: [
+        { id: "compact", name: "Compact", w: 88, h: 27, c: 21, r: 4, column: false, round: false },
+        { id: "boxy", name: "Boxy", w: 88, h: 44, c: 38, r: 4, column: false, round: false },
+        { id: "gallery", name: "Gallery", w: 34, h: 50, c: 28, r: 4, column: true, round: false },
+        { id: "minimal", name: "Minimal", w: 88, h: 16, c: 10, r: 8, column: false, round: true },
+        { id: "macos", name: "macOS", w: 88, h: 32, c: 26, r: 4, column: false, round: false },
+        { id: "shell", name: "Shell", w: 88, h: 38, c: 0, r: 4, column: false, round: false },
+        { id: "discord", name: "Statut", w: 88, h: 36, c: 30, r: 4, column: false, round: false },
+    ];
+    VerticalLayout {
+        spacing: 14px;
+        SectionHeader {
+            title: "Apparence";
+            subtitle: "Tout s'applique en direct au widget.";
+        }
+
+        GroupLabel {
+            text: "PRESET DU LECTEUR";
+        }
+
+        // 4-column grid, gap 8.
+        Rectangle {
+            property <length> card-w: (self.width - 24px) / 4;
+            property <length> card-h: 96px;
+            height: 2 * self.card-h + 8px;
+            for p[i] in root.presets: PresetCard {
+                x: mod(i, 4) * (parent.card-w + 8px);
+                y: floor(i / 4) * (parent.card-h + 8px);
+                width: parent.card-w;
+                height: parent.card-h;
+                p: p;
+                selected: p.id == Prefs.layout;
+                clicked => {
+                    Prefs.choose("layout", p.id);
+                }
+            }
+        }
+
+        GroupLabel {
+            text: "POCHETTE";
+            // margin-top 6
+            height: self.preferred-height + 6px;
+            vertical-alignment: bottom;
+        }
+
+        Segmented {
+            options: [
+                { value: "square", label: "Carrée" },
+                { value: "canvas", label: "Canvas" },
+                { value: "vinyl", label: "Vinyle" },
+                { value: "none", label: "Aucune" },
+            ];
+            selected: Prefs.cover-shape;
+            choose(v) => {
+                Prefs.choose("cover-shape", v);
+            }
+        }
+
+        Group {
+            SettingRow {
+                title: "Lueur";
+                description: "Ajoute une lueur autour de la pochette.";
+                Toggle {
+                    label: "Lueur";
+                    checked: Prefs.glow;
+                    toggled(v) => {
+                        Prefs.toggle("glow", v);
+                    }
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Fond flouté";
+                description: "Utilise une version floutée de la pochette en fond.";
+                Toggle {
+                    label: "Fond flouté";
+                    checked: Prefs.blur;
+                    toggled(v) => {
+                        Prefs.toggle("blur", v);
+                    }
+                }
+            }
+        }
+
+        GroupLabel {
+            text: "COULEURS";
+            height: self.preferred-height + 6px;
+            vertical-alignment: bottom;
+        }
+
+        Group {
+            SettingRow {
+                title: "Couleurs dynamiques";
+                description: "Extraites automatiquement de la pochette en cours.";
+                Toggle {
+                    label: "Couleurs dynamiques";
+                    checked: Prefs.magic;
+                    toggled(v) => {
+                        Prefs.toggle("magic", v);
+                    }
+                }
+            }
+
+            if Prefs.magic: SettingRow {
+                divider: true;
+                indent: true;
+                title: "Fond dynamique";
+                description: "Désactivé : fond neutre, seule l'accent suit la pochette.";
+                Toggle {
+                    label: "Fond dynamique";
+                    checked: Prefs.dynamic-bg;
+                    toggled(v) => {
+                        Prefs.toggle("dynamic-bg", v);
+                    }
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                pad-y: 10px;
+                title: "Thème";
+                Segmented {
+                    compact: true;
+                    options: [{ value: "dark", label: "Sombre" }, { value: "light", label: "Clair" }];
+                    selected: Prefs.theme;
+                    choose(v) => {
+                        Prefs.choose("theme", v);
+                    }
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                pad-y: 10px;
+                title: "Couleur d'accent";
+                description: "Utilisée quand la pochette ne donne rien.";
+                Swatches {
+                    selected: Prefs.tint;
+                    custom: Prefs.tint-color;
+                    has-custom: Prefs.tint-custom;
+                    choose(hex) => {
+                        Prefs.choose("tint", hex);
+                    }
+                }
+            }
+
+            SliderRow {
+                divider: true;
+                label: "Opacité";
+                minimum: 20;
+                maximum: 100;
+                step: 1;
+                value: Prefs.opacity;
+                changed(v) => {
+                    Prefs.slide("opacity", v);
+                }
+            }
+        }
+    }
+}

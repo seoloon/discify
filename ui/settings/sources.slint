@@ -1,0 +1,141 @@
+// Section Sources [NOUVEAU, approved] (reglages.md, reference/settings/sources.html).
+import { Tokens } from "../theme.slint";
+import { Prefs, SourceRow } from "prefs.slint";
+import { ActionButton, Group, SectionHeader, Segmented, SettingRow, Toggle } from "../components/controls.slint";
+
+component AppRow {
+    in property <SourceRow> s;
+    in property <bool> divider;
+    callback toggled(bool);
+    if root.divider: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Tokens.set-divider;
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 11px; // 10 + the (transparent on the first row) 1px border-top
+        padding-bottom: 10px;
+        spacing: 12px;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: Tokens.set-thumb-surface;
+            Text {
+                text: root.s.letter;
+                font-family: Tokens.font-brand;
+                font-size: 14px;
+                font-weight: 700;
+                color: Tokens.set-monogram-fg;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.s.name;
+                font-size: 13px;
+                font-weight: 600;
+                color: Tokens.set-fg;
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.s.playing ? Tokens.set-playing : Tokens.set-dot-off;
+                    }
+                }
+
+                Text {
+                    text: root.s.status;
+                    font-size: 12px;
+                    color: Tokens.set-fg2;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: root.s.name;
+                checked: root.s.enabled;
+                toggled(v) => {
+                    root.toggled(v);
+                }
+            }
+        }
+    }
+}
+
+export component SourcesSection {
+    // Legacy « Rechargé ✓ » feedback, 1.5 s.
+    property <bool> reloaded;
+    VerticalLayout {
+        spacing: 14px;
+        SectionHeader {
+            title: "Sources";
+            subtitle: "Discify lit la session média de Windows : aucun compte à connecter.";
+        }
+
+        Group {
+            for s[i] in Prefs.sources: AppRow {
+                s: s;
+                divider: i > 0;
+                toggled(v) => {
+                    Prefs.source-enabled(i, v);
+                }
+            }
+        }
+
+        Group {
+            SettingRow {
+                pad-y: 10px;
+                title: "Si plusieurs jouent";
+                description: "Quelle source le widget affiche.";
+                Segmented {
+                    compact: true;
+                    pad: 12px;
+                    options: [{ value: "latest_started", label: "Dernière lancée" }, { value: "list_order", label: "Ordre de la liste" }];
+                    selected: Prefs.priority;
+                    choose(v) => {
+                        Prefs.choose("priority", v);
+                    }
+                }
+            }
+        }
+
+        Group {
+            SettingRow {
+                title: "Dépannage";
+                description: "Le widget ne se met plus à jour ?";
+                ActionButton {
+                    primary: true;
+                    text: root.reloaded ? "Rechargé ✓" : "Recharger le widget";
+                    clicked => {
+                        Prefs.action("reload");
+                        root.reloaded = true;
+                    }
+                }
+            }
+        }
+    }
+
+    Timer {
+        interval: 1500ms;
+        running: root.reloaded;
+        triggered => {
+            root.reloaded = false;
+        }
+    }
+}

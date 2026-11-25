@@ -1,0 +1,226 @@
+// Settings window, 720x560 (docs/design/reglages.md, reference/settings/).
+// Created on demand and dropped on close by src/settings_window.rs.
+import { Tokens } from "theme.slint";
+import { Prefs } from "settings/prefs.slint";
+import { ApparenceSection } from "settings/apparence.slint";
+import { FunkySection } from "settings/funky.slint";
+import { ComportementSection } from "settings/comportement.slint";
+import { SourcesSection } from "settings/sources.slint";
+
+export { Prefs }
+
+// Sidebar entry: 38 px, radius 8, 18 px stroke icon (24-unit SVG path from the HTML).
+component NavItem {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active;
+    callback clicked();
+    height: 38px;
+    accessible-role: tab;
+    accessible-label: label;
+    accessible-item-selected: active;
+    accessible-action-default => {
+        clicked();
+    }
+    Rectangle {
+        border-radius: 8px;
+        background: root.active ? Tokens.set-active-nav-bg : transparent;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 18px;
+                height: 18px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: root.icon;
+                stroke: root.active ? Tokens.set-active-icon : Tokens.set-nav-icon;
+                stroke-width: 1.35px; // 1.8 of 24 at 18 px
+                stroke-line-cap: round;
+                stroke-line-join: round;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: 13px;
+            font-weight: 500;
+            color: root.active ? Tokens.set-on-active : Tokens.set-nav-fg;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    // 0 Apparence, 1 Funky Mode, 2 Comportement, 3 Sources
+    in-out property <int> section;
+    title: "Discify — Réglages";
+    icon: @image-url("../assets/brand/png/app-icon-64.png");
+    width: 720px;
+    height: 560px;
+    background: Tokens.set-bg;
+    default-font-family: Tokens.font-ui;
+
+    changed section => {
+        content.content-y = 0;
+    }
+
+    Rectangle {
+        x: 0;
+        width: 200px;
+        background: Tokens.set-sidebar;
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Tokens.set-divider;
+        }
+
+        VerticalLayout {
+            padding-top: 18px;
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-bottom: 14px;
+            spacing: 4px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 18px;
+                spacing: 9px;
+                Image {
+                    width: 24px;
+                    height: 24px;
+                    source: @image-url("../assets/brand/mark-small-on-dark.svg");
+                    accessible-label: "Logo Discify";
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "discify";
+                    font-family: Tokens.font-brand;
+                    font-size: 19px;
+                    font-weight: 700;
+                    letter-spacing: -0.57px;
+                    color: Tokens.set-fg;
+                    vertical-alignment: center;
+                }
+            }
+
+            NavItem {
+                label: "Apparence";
+                icon: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M14 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z";
+                active: root.section == 0;
+                clicked => {
+                    root.section = 0;
+                }
+            }
+
+            NavItem {
+                label: "Funky Mode";
+                icon: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16v4 M17 18h4";
+                active: root.section == 1;
+                clicked => {
+                    root.section = 1;
+                }
+            }
+
+            NavItem {
+                label: "Comportement";
+                icon: "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z M3 9.5h18 M6.5 7.2h.01 M9 7.2h.01";
+                active: root.section == 2;
+                clicked => {
+                    root.section = 2;
+                }
+            }
+
+            NavItem {
+                label: "Sources";
+                icon: "M9 18V6l11-2v12 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z";
+                active: root.section == 3;
+                clicked => {
+                    root.section = 3;
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+            }
+
+            // « en cours »: cover, title, source app (SMTC).
+            Rectangle {
+                border-radius: 10px;
+                background: Tokens.set-now-bg;
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 7px;
+                        clip: true;
+                        background: Tokens.set-thumb-surface;
+                        accessible-role: image;
+                        accessible-label: "Pochette en cours";
+                        if Prefs.has-track && Prefs.has-cover: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: Prefs.now-cover;
+                            image-fit: cover;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: Prefs.has-track ? Prefs.now-title : "Aucune lecture en cours";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: Tokens.set-fg;
+                            overflow: elide;
+                        }
+
+                        if Prefs.has-track: Text {
+                            text: "via " + Prefs.now-source;
+                            font-size: 11px;
+                            color: Tokens.set-label;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    content := Flickable {
+        x: 200px;
+        width: parent.width - 200px;
+        height: parent.height;
+        content-height: body.preferred-height;
+        body := VerticalLayout {
+            width: content.width;
+            padding-top: 24px;
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-bottom: 28px;
+            alignment: start;
+            if root.section == 0: ApparenceSection { }
+            if root.section == 1: FunkySection { }
+            if root.section == 2: ComportementSection { }
+            if root.section == 3: SourcesSection { }
+        }
+    }
+}

@@ -1,0 +1,145 @@
+// Section Comportement (reglages.md, reference/settings/comportement.html).
+import { Prefs } from "prefs.slint";
+import { ActionButton, Group, KeyCap, Notice, SectionHeader, SettingRow, SliderRow, Toggle } from "../components/controls.slint";
+
+component Keys inherits HorizontalLayout {
+    in property <string> key;
+    spacing: 4px;
+    alignment: end;
+    KeyCap {
+        text: "Ctrl";
+    }
+
+    KeyCap {
+        text: "Alt";
+    }
+
+    KeyCap {
+        text: root.key;
+    }
+}
+
+export component ComportementSection {
+    VerticalLayout {
+        spacing: 14px;
+        SectionHeader {
+            title: "Comportement";
+            subtitle: "Comment le widget vit sur votre bureau.";
+        }
+
+        Group {
+            SettingRow {
+                title: "Verrouiller la position";
+                description: "Empêche de le déplacer accidentellement.";
+                Toggle {
+                    label: "Verrouiller la position";
+                    checked: Prefs.lock;
+                    toggled(v) => {
+                        Prefs.toggle("lock", v);
+                    }
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Click-through";
+                description: "Les clics traversent le widget.";
+                Toggle {
+                    label: "Click-through";
+                    checked: Prefs.click-through;
+                    toggled(v) => {
+                        Prefs.toggle("click-through", v);
+                    }
+                }
+            }
+
+            if Prefs.click-through: HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 12px;
+                Notice {
+                    text: "Pour le masquer ou l'afficher : Ctrl+Alt+D ou l'icône de la zone de notification.";
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Redimensionnable";
+                description: "Par les coins, en gardant les proportions.";
+                ActionButton {
+                    text: "Taille d'origine";
+                    clicked => {
+                        Prefs.action("reset-size");
+                    }
+                }
+
+                Toggle {
+                    label: "Redimensionnable";
+                    checked: Prefs.resizable;
+                    toggled(v) => {
+                        Prefs.toggle("resizable", v);
+                    }
+                }
+            }
+        }
+
+        Group {
+            SettingRow {
+                title: "Masquer en pause";
+                description: "Le widget disparaît quand la musique s'arrête.";
+                Toggle {
+                    label: "Masquer en pause";
+                    checked: Prefs.hide-on-pause;
+                    toggled(v) => {
+                        Prefs.toggle("hide-on-pause", v);
+                    }
+                }
+            }
+
+            if Prefs.hide-on-pause: SliderRow {
+                sub: true;
+                label: "Délai";
+                minimum: 0;
+                maximum: 300;
+                step: 5;
+                suffix: " s";
+                value: Prefs.delay;
+                changed(v) => {
+                    Prefs.slide("delay", v);
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Lancer avec Windows";
+                description: "Démarre discrètement, s'affiche dès qu'une musique joue.";
+                Toggle {
+                    label: "Lancer avec Windows";
+                    checked: Prefs.autostart;
+                    toggled(v) => {
+                        Prefs.toggle("autostart", v);
+                    }
+                }
+            }
+        }
+
+        Group {
+            SettingRow {
+                title: "Raccourci global";
+                description: "Afficher / masquer le widget.";
+                Keys {
+                    key: "D";
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Funky Mode";
+                description: "Activer / couper le Funky Mode.";
+                Keys {
+                    key: "F";
+                }
+            }
+        }
+    }
+}

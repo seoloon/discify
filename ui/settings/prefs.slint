@@ -1,0 +1,63 @@
+// Settings window state, filled from Rust (src/settings_window.rs) after
+// every change; controls only call the callbacks, Rust validates, saves,
+// applies to the widget and writes the result back here.
+export struct SourceRow {
+    name: string,
+    letter: string,
+    enabled: bool,
+    // « En lecture » / « Inactif » / « Non détecté » / « Ignorée »
+    status: string,
+    playing: bool,
+}
+
+export global Prefs {
+    // Apparence
+    in-out property <string> layout: "compact";
+    in-out property <string> cover-shape: "square";
+    in-out property <bool> glow;
+    in-out property <bool> blur;
+    in-out property <bool> magic: true;
+    in-out property <bool> dynamic-bg: true;
+    in-out property <string> theme: "dark";
+    in-out property <string> tint: "#e2a355";
+    in-out property <color> tint-color;
+    in-out property <bool> tint-custom;
+    in-out property <float> opacity: 96; // %
+    // Funky Mode
+    in-out property <bool> funky;
+    in-out property <string> funky-source: "cover";
+    in-out property <string> funky-color;
+    in-out property <color> funky-color-value;
+    in-out property <bool> funky-color-custom;
+    in-out property <float> intensity: 100; // %
+    in-out property <float> speed: 100; // %
+    in-out property <bool> beat: true;
+    in-out property <float> force: 160; // %
+    in-out property <bool> strobe;
+    in-out property <bool> lasers;
+    in-out property <string> funky-style: "neon";
+    in-out property <bool> tempo;
+    // Comportement
+    in-out property <bool> lock;
+    in-out property <bool> click-through;
+    in-out property <bool> resizable: true;
+    in-out property <bool> hide-on-pause;
+    in-out property <float> delay: 30; // s
+    in-out property <bool> autostart;
+    // Sources
+    in-out property <[SourceRow]> sources;
+    in-out property <string> priority: "latest_started";
+    // « en cours » card
+    in-out property <bool> has-track;
+    in-out property <string> now-title;
+    in-out property <string> now-source;
+    in-out property <image> now-cover;
+    in-out property <bool> has-cover;
+
+    // `id` names the setting (see settings_window.rs).
+    callback toggle(id: string, value: bool);
+    callback choose(id: string, value: string);
+    callback slide(id: string, value: float);
+    callback action(id: string);
+    callback source-enabled(index: int, value: bool);
+}

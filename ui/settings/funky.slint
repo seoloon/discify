@@ -1,0 +1,191 @@
+// Section Funky Mode (reglages.md, reference/settings/funky.html). The
+// Style and tempo-indicator rows are [NOUVEAU] (funky.md), approved.
+import { Prefs } from "prefs.slint";
+import { Group, GroupLabel, Notice, SectionHeader, Segmented, SettingRow, SliderRow, Swatches, Toggle } from "../components/controls.slint";
+
+export component FunkySection {
+    VerticalLayout {
+        spacing: 14px;
+        SectionHeader {
+            title: "Funky Mode";
+            subtitle: "Les bords de vos écrans s'illuminent et pulsent en rythme.";
+        }
+
+        Group {
+            hero: true;
+            SettingRow {
+                hero: true;
+                pad-y: 16px;
+                title: "Activer le Funky Mode";
+                description: "Transforme votre setup en boîte de nuit.";
+                Toggle {
+                    label: "Activer le Funky Mode";
+                    checked: Prefs.funky;
+                    toggled(v) => {
+                        Prefs.toggle("funky", v);
+                    }
+                }
+            }
+        }
+
+        if Prefs.funky: VerticalLayout {
+            spacing: 14px;
+            GroupLabel {
+                text: "SOURCE DES COULEURS";
+                height: self.preferred-height + 6px;
+                vertical-alignment: bottom;
+            }
+
+            Segmented {
+                options: [
+                    { value: "cover", label: "Pochette" },
+                    { value: "random", label: "Aléatoire" },
+                    { value: "solid", label: "Unie" },
+                ];
+                selected: Prefs.funky-source;
+                choose(v) => {
+                    Prefs.choose("funky-source", v);
+                }
+            }
+
+            if Prefs.funky-source == "solid": Group {
+                SettingRow {
+                    pad-y: 10px;
+                    title: "Couleur";
+                    description: "Teinte unique des bords.";
+                    Swatches {
+                        label-prefix: "Couleur";
+                        selected: Prefs.funky-color;
+                        custom: Prefs.funky-color-value;
+                        has-custom: Prefs.funky-color-custom;
+                        choose(hex) => {
+                            Prefs.choose("funky-color", hex);
+                        }
+                    }
+                }
+            }
+
+            Group {
+                SliderRow {
+                    label: "Intensité";
+                    minimum: 40;
+                    maximum: 200;
+                    step: 5;
+                    value: Prefs.intensity;
+                    changed(v) => {
+                        Prefs.slide("intensity", v);
+                    }
+                }
+
+                SliderRow {
+                    divider: true;
+                    label: "Vitesse";
+                    minimum: 50;
+                    maximum: 250;
+                    step: 5;
+                    value: Prefs.speed;
+                    changed(v) => {
+                        Prefs.slide("speed", v);
+                    }
+                }
+            }
+
+            Group {
+                SettingRow {
+                    title: "Accent sur le 4e temps";
+                    description: "Le 4e temps de la mesure frappe plus fort.";
+                    Toggle {
+                        label: "Accent sur le 4e temps";
+                        checked: Prefs.beat;
+                        toggled(v) => {
+                            Prefs.toggle("beat", v);
+                        }
+                    }
+                }
+
+                if Prefs.beat: SliderRow {
+                    sub: true;
+                    label: "Force";
+                    minimum: 100;
+                    maximum: 300;
+                    step: 10;
+                    value: Prefs.force;
+                    changed(v) => {
+                        Prefs.slide("force", v);
+                    }
+                }
+
+                SettingRow {
+                    divider: true;
+                    title: "Stroboscope";
+                    description: "Flash brut, sans fondu, à la place du pulse.";
+                    Toggle {
+                        label: "Stroboscope";
+                        checked: Prefs.strobe;
+                        toggled(v) => {
+                            Prefs.toggle("strobe", v);
+                        }
+                    }
+                }
+
+                if Prefs.strobe: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-bottom: 12px;
+                    Notice {
+                        warn: true;
+                        text: "Flashs rapides : déconseillé en cas de photosensibilité.";
+                    }
+                }
+
+                SettingRow {
+                    divider: true;
+                    title: "Lasers & projecteurs";
+                    description: "Faisceaux tournants et spots mouvants par-dessus.";
+                    Toggle {
+                        label: "Lasers et projecteurs";
+                        checked: Prefs.lasers;
+                        toggled(v) => {
+                            Prefs.toggle("lasers", v);
+                        }
+                    }
+                }
+            }
+
+            GroupLabel {
+                text: "STYLE";
+                height: self.preferred-height + 6px;
+                vertical-alignment: bottom;
+            }
+
+            Group {
+                SettingRow {
+                    pad-y: 10px;
+                    title: "Bords";
+                    description: "Néon lumineux ou chasse de LED.";
+                    Segmented {
+                        compact: true;
+                        options: [{ value: "neon", label: "Néon" }, { value: "led", label: "LED" }];
+                        selected: Prefs.funky-style;
+                        choose(v) => {
+                            Prefs.choose("funky-style", v);
+                        }
+                    }
+                }
+
+                SettingRow {
+                    divider: true;
+                    title: "Indicateur de tempo";
+                    description: "Affiche le tempo et les temps en haut de l'écran.";
+                    Toggle {
+                        label: "Indicateur de tempo";
+                        checked: Prefs.tempo;
+                        toggled(v) => {
+                            Prefs.toggle("tempo", v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
