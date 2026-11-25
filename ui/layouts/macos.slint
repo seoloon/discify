@@ -1,0 +1,138 @@
+import { Theme, Tokens, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+import { AlbumArt } from "../components/album_art.slint";
+import { Equalizer } from "../components/equalizer.slint";
+import { Marquee } from "../components/marquee.slint";
+import { ProgressBar } from "../components/progress.slint";
+
+component TrafficLight inherits Rectangle {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    border-width: 0.5px;
+    border-color: Tokens.traffic-rim;
+}
+
+// macOS preset, docs/design/presets.md § macOS + reference/presets/macos.html.
+// 340x122, radius 14: window title bar (traffic lights, title, equalizer).
+export component MacosLayout inherits Card {
+    radius: 14px;
+    fill: Theme.macos-bg;
+    border-width: 1px;
+    border-color: Theme.macos-line;
+    VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.macos-surface;
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.macos-line;
+            }
+            // Grid of three equal columns (padding 0 12): lights left, title
+            // centred on the bar, equalizer right.
+            Text {
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "Discify";
+                font-size: 12px;
+                font-weight: 600;
+                letter-spacing: 0.12px;
+                color: Theme.fg2;
+            }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        TrafficLight {
+                            background: Tokens.traffic-red;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        TrafficLight {
+                            background: Tokens.traffic-yellow;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        TrafficLight {
+                            background: Tokens.traffic-green;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Equalizer {
+                        active: Now.playing;
+                        heights: [6px, 12px, 8px, 10px];
+                        box-height: 12px;
+                        bar-width: 2.5px;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-top: 12px;
+            padding-bottom: 12px;
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            if Look.cover-shape != "none": AlbumArt {
+                size: 68px;
+                radius: 8px;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: space-between;
+                VerticalLayout {
+                    padding-top: 1px;
+                    spacing: 2px;
+                    Marquee {
+                        height: 14px * 1.25;
+                        text: Now.title;
+                        active: Now.playing;
+                        font-size: 14px;
+                        font-weight: 600;
+                        text-color: Theme.fg;
+                    }
+                    Marquee {
+                        height: 12px * 1.25;
+                        text: Now.artist;
+                        active: Now.playing;
+                        font-size: 12px;
+                        text-color: Theme.fg2;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        vertical-alignment: center;
+                        text: Now.position-text;
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Theme.fg2;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        ProgressBar {
+                            progress: Now.progress;
+                        }
+                    }
+                    Text {
+                        vertical-alignment: center;
+                        text: Now.duration-text;
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Theme.fg2;
+                    }
+                }
+            }
+        }
+    }
+}

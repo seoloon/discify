@@ -3,6 +3,7 @@ import { CompactLayout } from "layouts/compact.slint";
 import { BoxyLayout } from "layouts/boxy.slint";
 import { GalleryLayout } from "layouts/gallery.slint";
 import { MinimalLayout } from "layouts/minimal.slint";
+import { MacosLayout } from "layouts/macos.slint";
 
 export { Theme, Tokens, Look, Now }
 
@@ -78,6 +79,7 @@ export component WidgetWindow inherits Window {
         if root.layout == "boxy": BoxyLayout { }
         if root.layout == "gallery": GalleryLayout { }
         if root.layout == "minimal": MinimalLayout { }
+        if root.layout == "macos": MacosLayout { }
 
         if root.resizable && !root.locked: Rectangle {
             for corner in 4: ResizeHandle {
