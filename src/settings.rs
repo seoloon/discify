@@ -434,9 +434,16 @@ fn settings_path() -> Result<PathBuf> {
 /// a single process (the only writer is `save()`, right below, which always
 /// refreshes this alongside the file); this app has no multi-instance/
 /// external-writer story that would need cache invalidation from outside.
-fn cache() -> &'static Mutex<Option<Settings>> {
-    static CACHE: OnceLock<Mutex<Option<Settings>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
+#[derive(Default)]
+struct Cache {
+    settings: Option<Settings>,
+    /// `update_deferred` changed `settings` without writing the file yet.
+    dirty: bool,
+}
+
+fn cache() -> &'static Mutex<Cache> {
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(Cache::default()))
 }
 
 /// Current settings; defaults (logged, NOT cached) if the file cannot be read.
@@ -463,33 +470,52 @@ pub fn update(f: impl FnOnce(&mut Settings)) -> Result<()> {
 
 /// `update` for validating setters: an `Err` from `f` writes nothing.
 pub fn try_update(f: impl FnOnce(&mut Settings) -> Result<()>) -> Result<()> {
-    update_at(&settings_path()?, cache(), f)
+    update_at(&settings_path()?, cache(), true, f)
 }
 
-fn load_cached(path: &Path, cache: &Mutex<Option<Settings>>) -> Result<Settings> {
+/// `try_update` without the disk write (slider drags): `load()` sees the
+/// value at once; `flush()`, or any later `update`, writes it.
+pub fn try_update_deferred(f: impl FnOnce(&mut Settings) -> Result<()>) -> Result<()> {
+    update_at(&settings_path()?, cache(), false, f)
+}
+
+/// Write pending `try_update_deferred` changes, if any.
+pub fn flush() -> Result<()> {
+    flush_at(&settings_path()?, cache())
+}
+
+fn load_cached(path: &Path, cache: &Mutex<Cache>) -> Result<Settings> {
     let mut guard = cache.lock().expect("settings cache lock poisoned");
-    if let Some(cached) = guard.as_ref() {
+    if let Some(cached) = guard.settings.as_ref() {
         return Ok(cached.clone());
     }
     let loaded = load_from_path(path)?;
-    *guard = Some(loaded.clone());
+    guard.settings = Some(loaded.clone());
     Ok(loaded)
 }
 
-fn update_at(
-    path: &Path,
-    cache: &Mutex<Option<Settings>>,
-    f: impl FnOnce(&mut Settings) -> Result<()>,
-) -> Result<()> {
+fn update_at(path: &Path, cache: &Mutex<Cache>, persist: bool, f: impl FnOnce(&mut Settings) -> Result<()>) -> Result<()> {
     // One guard held across read-modify-write so concurrent updates can't be lost.
     let mut guard = cache.lock().expect("settings cache lock poisoned");
-    let mut settings = match guard.as_ref() {
+    let mut settings = match guard.settings.as_ref() {
         Some(s) => s.clone(),
         None => load_from_path(path)?,
     };
     f(&mut settings)?;
-    save_to_path(path, &settings)?;
-    *guard = Some(settings);
+    if persist {
+        save_to_path(path, &settings)?;
+    }
+    guard.dirty = !persist;
+    guard.settings = Some(settings);
+    Ok(())
+}
+
+fn flush_at(path: &Path, cache: &Mutex<Cache>) -> Result<()> {
+    let mut guard = cache.lock().expect("settings cache lock poisoned");
+    if let (true, Some(settings)) = (guard.dirty, guard.settings.as_ref()) {
+        save_to_path(path, settings)?;
+        guard.dirty = false;
+    }
     Ok(())
 }
 
@@ -518,10 +544,16 @@ fn load_from_path(path: &Path) -> Result<Settings> {
     }
 }
 
+/// Write to `settings.json.tmp`, then rename over the file (replaces it on
+/// Windows), so a crash mid-write never leaves a truncated settings.json.
 fn save_to_path(path: &Path, settings: &Settings) -> Result<()> {
     let raw = serde_json::to_string_pretty(settings)?;
-    fs::write(path, raw)?;
-    Ok(())
+    let tmp = path.with_extension("json.tmp");
+    let written = fs::write(&tmp, raw).and_then(|()| fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(written?)
 }
 
 /// Placeholder for forward migrations between schema versions. No-op today
@@ -724,27 +756,76 @@ mod tests {
     fn rejected_try_update_writes_nothing() {
         let path = temp_path("rejected.json");
         let _ = fs::remove_file(&path);
-        let cache = Mutex::new(None);
-        let r = update_at(&path, &cache, |s| s.appearance.set_player_layout("nope"));
+        let cache = Mutex::new(Cache::default());
+        let r = update_at(&path, &cache, true, |s| s.appearance.set_player_layout("nope"));
         assert!(r.is_err());
         assert!(!path.exists(), "nothing saved");
-        assert!(cache.lock().unwrap().is_none());
+        assert!(cache.lock().unwrap().settings.is_none());
+    }
+
+    #[test]
+    fn atomic_save_leaves_no_tmp_and_round_trips() {
+        let path = temp_path("atomic.json");
+        let mut s = Settings::default();
+        s.appearance.player_layout = "shell".into();
+        save_to_path(&path, &s).unwrap();
+        s.appearance.player_layout = "gallery".into();
+        save_to_path(&path, &s).unwrap(); // replaces an existing file
+        assert!(!path.with_extension("json.tmp").exists(), "no .tmp left behind");
+        assert_eq!(load_from_path(&path).unwrap().appearance.player_layout, "gallery");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn failed_rename_keeps_the_original_and_removes_the_tmp() {
+        let path = temp_path("readonly.json");
+        fs::write(&path, "original").unwrap();
+        let mut perms = fs::metadata(&path).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&path, perms.clone()).unwrap();
+        // Windows refuses to replace a read-only file.
+        assert!(save_to_path(&path, &Settings::default()).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "original");
+        assert!(!path.with_extension("json.tmp").exists());
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(&path, perms).unwrap();
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn deferred_update_is_visible_at_once_and_written_on_flush() {
+        let path = temp_path("deferred.json");
+        let _ = fs::remove_file(&path);
+        let cache = Mutex::new(Cache::default());
+        update_at(&path, &cache, false, |s| s.appearance.set_opacity(0.5)).unwrap();
+        assert!(!path.exists(), "not written yet");
+        assert_eq!(load_cached(&path, &cache).unwrap().appearance.opacity, 0.5);
+        flush_at(&path, &cache).unwrap();
+        assert_eq!(load_from_path(&path).unwrap().appearance.opacity, 0.5);
+        // A later persisted update carries the pending value too and clears it.
+        update_at(&path, &cache, false, |s| s.appearance.set_opacity(0.3)).unwrap();
+        update_at(&path, &cache, true, |s| Ok(s.window.locked = true)).unwrap();
+        let saved = load_from_path(&path).unwrap();
+        assert_eq!((saved.appearance.opacity, saved.window.locked), (0.3, true));
+        assert!(!cache.lock().unwrap().dirty);
+        let _ = fs::remove_file(&path);
     }
 
     #[test]
     fn concurrent_updates_are_not_lost() {
         let path = temp_path("concurrent.json");
         let _ = fs::remove_file(&path);
-        let cache = Mutex::new(None);
+        let cache = Mutex::new(Cache::default());
         std::thread::scope(|sc| {
             sc.spawn(|| {
                 for _ in 0..100 {
-                    update_at(&path, &cache, |s| Ok(s.window.size_scale += 0.001)).unwrap();
+                    update_at(&path, &cache, true, |s| Ok(s.window.size_scale += 0.001)).unwrap();
                 }
             });
             sc.spawn(|| {
                 for _ in 0..100 {
-                    update_at(&path, &cache, |s| Ok(s.window.hide_on_pause_delay_seconds += 1)).unwrap();
+                    update_at(&path, &cache, true, |s| Ok(s.window.hide_on_pause_delay_seconds += 1)).unwrap();
                 }
             });
         });
@@ -758,11 +839,11 @@ mod tests {
     fn unreadable_path_errs_on_update_and_is_not_cached() {
         let path = temp_path("is-a-dir");
         fs::create_dir_all(&path).unwrap();
-        let cache = Mutex::new(None);
-        assert!(update_at(&path, &cache, |s| Ok(s.window.locked = true)).is_err());
+        let cache = Mutex::new(Cache::default());
+        assert!(update_at(&path, &cache, true, |s| Ok(s.window.locked = true)).is_err());
         assert!(path.is_dir(), "path must be untouched");
         assert!(load_cached(&path, &cache).is_err());
-        assert!(cache.lock().unwrap().is_none(), "defaults must not be cached");
+        assert!(cache.lock().unwrap().settings.is_none(), "defaults must not be cached");
         let _ = fs::remove_dir(&path);
     }
 
@@ -771,13 +852,13 @@ mod tests {
         let parent = temp_path("parent-file");
         fs::write(&parent, "x").unwrap();
         let path = parent.join("settings.json");
-        let cache = Mutex::new(None);
+        let cache = Mutex::new(Cache::default());
         // Error kind varies by platform; either way it must not be Ok(defaults)+cached.
         if load_from_path(&path).is_ok() {
             // NotFound on this platform: acceptable, nothing may have been created
             assert!(!path.exists());
         }
-        let _ = update_at(&path, &cache, |s| Ok(s.window.locked = true));
+        let _ = update_at(&path, &cache, true, |s| Ok(s.window.locked = true));
         assert_eq!(fs::read_to_string(&parent).unwrap(), "x", "parent file untouched");
         let _ = fs::remove_file(&parent);
     }

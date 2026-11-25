@@ -2,6 +2,9 @@
 // reference/settings/*.html. Settings-theme tokens only (Tokens.set-*).
 import { Tokens } from "../theme.slint";
 
+// Keyboard: every control is a Tab stop (FocusScope with `focus-on-click:
+// false`, so the lilac ring only shows for keyboard/programmatic focus).
+
 export struct Choice {
     value: string,
     label: string,
@@ -21,13 +24,22 @@ export component Toggle {
     accessible-action-default => {
         toggled(!checked);
     }
+    forward-focus: focus;
 
     Rectangle {
         border-radius: 11px;
         background: root.checked ? Tokens.set-active : Tokens.set-switch-off;
-        border-width: focus.has-focus ? 2px : 0;
-        border-color: Tokens.set-active-icon;
         animate background { duration: 150ms; }
+    }
+
+    if focus.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 14px;
+        border-width: 2px;
+        border-color: Tokens.set-focus;
     }
 
     Rectangle {
@@ -44,8 +56,9 @@ export component Toggle {
     }
 
     focus := FocusScope {
+        focus-on-click: false;
         key-pressed(e) => {
-            if e.text == " " || e.text == "\n" {
+            if e.text == Key.Space || e.text == Key.Return {
                 root.toggled(!root.checked);
                 return accept;
             }
@@ -70,17 +83,52 @@ export component Segmented {
     // Horizontal padding of a compact segment.
     in property <length> pad: 14px;
     callback choose(string);
+    // Index of `selected`, kept up to date by the segments.
+    property <int> current;
+    forward-focus: focus;
 
     Rectangle {
         border-radius: root.compact ? 9px : 10px;
         background: root.compact ? Tokens.set-inset : Tokens.set-card;
+        border-width: focus.has-focus ? 2px : 0;
+        border-color: Tokens.set-focus;
+    }
+
+    // One Tab stop for the group: Left/Right select the neighbour, Space/Enter the current one.
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow && root.current > 0 {
+                root.choose(root.options[root.current - 1].value);
+                return accept;
+            }
+            if e.text == Key.RightArrow && root.current < root.options.length - 1 {
+                root.choose(root.options[root.current + 1].value);
+                return accept;
+            }
+            if e.text == Key.Space || e.text == Key.Return {
+                root.choose(root.options[root.current].value);
+                return accept;
+            }
+            reject
+        }
     }
 
     HorizontalLayout {
         padding: root.compact ? 3px : 4px;
         spacing: 4px;
-        for o in root.options: Rectangle {
+        for o[i] in root.options: Rectangle {
             property <bool> on: o.value == root.selected;
+            init => {
+                if self.on {
+                    root.current = i;
+                }
+            }
+            changed on => {
+                if self.on {
+                    root.current = i;
+                }
+            }
             height: root.compact ? 28px : 34px;
             // Full width: equal columns (preferred 0, same stretch).
             horizontal-stretch: root.compact ? 0 : 1;
@@ -128,6 +176,33 @@ export component SliderRow {
     in property <float> value;
     in property <string> suffix: "%";
     callback changed(float);
+    // End of a pointer drag (the caller flushes its deferred save).
+    callback released();
+    forward-focus: focus;
+
+    // Left/Down and Right/Up step, Home/End jump to the bounds.
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.DownArrow {
+                root.set(root.value - root.step);
+                return accept;
+            }
+            if e.text == Key.RightArrow || e.text == Key.UpArrow {
+                root.set(root.value + root.step);
+                return accept;
+            }
+            if e.text == Key.Home {
+                root.set(root.minimum);
+                return accept;
+            }
+            if e.text == Key.End {
+                root.set(root.maximum);
+                return accept;
+            }
+            reject
+        }
+    }
     property <float> t: clamp((value - minimum) / (maximum - minimum), 0, 1);
     accessible-role: slider;
     accessible-label: label;
@@ -174,7 +249,7 @@ export component SliderRow {
             vertical-alignment: center;
         }
 
-        // Chrome's range input box: 2px side margins, ~20px tall.
+        // Geometry of the reference (Chrome range input): 2px side margins, ~20px tall.
         track := Rectangle {
             horizontal-stretch: 1;
             height: 20px;
@@ -184,9 +259,7 @@ export component SliderRow {
                 y: 6px;
                 height: 8px;
                 border-radius: 4px;
-                background: Tokens.set-track-rest;
-                border-width: 1px;
-                border-color: Tokens.set-track-rim;
+                background: Tokens.set-track;
             }
 
             Rectangle {
@@ -205,6 +278,8 @@ export component SliderRow {
                 height: 16px;
                 border-radius: 8px;
                 background: Tokens.set-active;
+                border-width: focus.has-focus ? 2px : 0;
+                border-color: Tokens.set-focus;
             }
 
             TouchArea {
@@ -212,6 +287,8 @@ export component SliderRow {
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                         root.set(root.minimum + clamp((self.mouse-x - 10px) / (self.width - 20px), 0, 1) * (root.maximum - root.minimum));
+                    } else if e.button == PointerEventButton.left && (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                        root.released();
                     }
                 }
                 moved => {
@@ -249,6 +326,29 @@ component Swatch {
     accessible-action-default => {
         clicked();
     }
+    forward-focus: focus;
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if focus.has-focus: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: 34px;
+        height: 34px;
+        border-radius: 17px;
+        border-width: 2px;
+        border-color: Tokens.set-focus;
+    }
+
     // 2px ring outside the swatch (box-shadow 0 0 0 2px).
     Rectangle {
         x: -2px;
@@ -312,11 +412,24 @@ export component ActionButton {
     accessible-action-default => {
         clicked();
     }
+    forward-focus: focus;
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
     Rectangle {
         border-radius: root.primary ? 8px : 7px;
         background: root.primary ? Tokens.set-active : transparent;
-        border-width: root.primary ? 0 : 1px;
-        border-color: Tokens.set-outline;
+        border-width: focus.has-focus ? 2px : root.primary ? 0 : 1px;
+        border-color: focus.has-focus ? Tokens.set-focus : Tokens.set-outline;
     }
 
     HorizontalLayout {

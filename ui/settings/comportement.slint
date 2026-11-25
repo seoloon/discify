@@ -107,6 +107,10 @@ export component ComportementSection {
                 changed(v) => {
                     Prefs.slide("delay", v);
                 }
+
+                released => {
+                    Prefs.slide-done();
+                }
             }
 
             SettingRow {

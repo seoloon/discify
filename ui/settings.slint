@@ -15,6 +15,8 @@ component NavItem {
     in property <string> icon;
     in property <bool> active;
     callback clicked();
+    // Up/Down: move focus to the previous/next entry (-1/+1).
+    callback step(int);
     height: 38px;
     accessible-role: tab;
     accessible-label: label;
@@ -22,9 +24,34 @@ component NavItem {
     accessible-action-default => {
         clicked();
     }
+    forward-focus: focus;
+
+    // Tablist: only the active entry is a Tab stop; Up/Down move between entries.
+    focus := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: root.active;
+        key-pressed(e) => {
+            if e.text == Key.UpArrow {
+                root.step(-1);
+                return accept;
+            }
+            if e.text == Key.DownArrow {
+                root.step(1);
+                return accept;
+            }
+            if e.text == Key.Space || e.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
     Rectangle {
         border-radius: 8px;
         background: root.active ? Tokens.set-active-nav-bg : transparent;
+        border-width: focus.has-focus ? 2px : 0;
+        border-color: Tokens.set-focus;
     }
 
     HorizontalLayout {
@@ -74,6 +101,18 @@ export component SettingsWindow inherits Window {
     background: Tokens.set-bg;
     default-font-family: Tokens.font-ui;
 
+    function focus-nav(i: int) {
+        if i == 0 {
+            nav0.focus();
+        } else if i == 1 {
+            nav1.focus();
+        } else if i == 2 {
+            nav2.focus();
+        } else if i == 3 {
+            nav3.focus();
+        }
+    }
+
     changed section => {
         content.content-y = 0;
     }
@@ -118,7 +157,10 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            NavItem {
+            nav0 := NavItem {
+                step(d) => {
+                    root.focus-nav(0 + d);
+                }
                 label: "Apparence";
                 icon: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M14 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z";
                 active: root.section == 0;
@@ -127,7 +169,10 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            NavItem {
+            nav1 := NavItem {
+                step(d) => {
+                    root.focus-nav(1 + d);
+                }
                 label: "Funky Mode";
                 icon: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z M19 16v4 M17 18h4";
                 active: root.section == 1;
@@ -136,7 +181,10 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            NavItem {
+            nav2 := NavItem {
+                step(d) => {
+                    root.focus-nav(2 + d);
+                }
                 label: "Comportement";
                 icon: "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z M3 9.5h18 M6.5 7.2h.01 M9 7.2h.01";
                 active: root.section == 2;
@@ -145,7 +193,10 @@ export component SettingsWindow inherits Window {
                 }
             }
 
-            NavItem {
+            nav3 := NavItem {
+                step(d) => {
+                    root.focus-nav(3 + d);
+                }
                 label: "Sources";
                 icon: "M9 18V6l11-2v12 M4 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z M15 16a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0z";
                 active: root.section == 3;

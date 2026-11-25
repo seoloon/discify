@@ -75,6 +75,10 @@ export component FunkySection {
                     changed(v) => {
                         Prefs.slide("intensity", v);
                     }
+
+                    released => {
+                        Prefs.slide-done();
+                    }
                 }
 
                 SliderRow {
@@ -86,6 +90,10 @@ export component FunkySection {
                     value: Prefs.speed;
                     changed(v) => {
                         Prefs.slide("speed", v);
+                    }
+
+                    released => {
+                        Prefs.slide-done();
                     }
                 }
             }
@@ -112,6 +120,10 @@ export component FunkySection {
                     value: Prefs.force;
                     changed(v) => {
                         Prefs.slide("force", v);
+                    }
+
+                    released => {
+                        Prefs.slide-done();
                     }
                 }
 

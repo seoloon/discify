@@ -134,18 +134,27 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
-/// « Recharger le widget » (legacy `widget::reload`): save the position, drop
-/// the window and build a fresh one, shown. The caller re-binds the data
-/// (`app::rebind`).
+/// « Recharger le widget » (legacy `widget::reload`): build a fresh window,
+/// shown, then drop the old one. On failure the old widget stays. The caller
+/// re-binds the data (`app::rebind`).
 pub fn rebuild() -> Result<(), slint::PlatformError> {
     save_position();
+    let new = create()?;
     RESIZE.set(None);
     FADE_TIMER.with(Timer::stop);
     AUTO_HIDE.with_borrow_mut(|a| a.manual(Instant::now()));
-    if let Some(old) = UI.with_borrow_mut(Option::take) {
+    let old = UI.with_borrow_mut(Option::take);
+    if let Some(old) = &old {
         let _ = old.hide();
     }
-    init(create()?)
+    if let Err(e) = init(new) {
+        if let Some(old) = old {
+            let _ = old.show();
+            UI.with_borrow_mut(|cell| *cell = Some(old));
+        }
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// Seek position for a 0..1 bar fraction; `None` for NaN/infinite input.

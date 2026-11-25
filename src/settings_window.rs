@@ -3,12 +3,14 @@
 //! framed window (taskbar button, Alt-Tab), fixed 720x560, centred on the
 //! primary monitor. Every control goes through `settings::try_update` (the
 //! validating setters) and is applied live to the widget; the window is then
-//! refilled from the saved settings.
+//! refilled from the saved settings. Slider drags apply on every step but
+//! are written to disk at most every `SAVE_EVERY`, and on release/close.
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use slint::winit_030::WinitWindowAccessor;
-use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PhysicalPosition, Timer, VecModel};
+use slint::{CloseRequestResponse, ComponentHandle, Model, PhysicalPosition, Timer, TimerMode, VecModel};
 
 use crate::error::Result;
 use crate::media::{Source, SourceStatus};
@@ -16,16 +18,26 @@ use crate::settings::{self, Settings};
 use crate::ui::{Prefs, SettingsWindow, SourceRow, Tokens};
 use crate::{app, autostart, tray, widget_window, win32};
 
+const SAVE_EVERY: Duration = Duration::from_millis(150);
+
+struct Open {
+    ui: SettingsWindow,
+    /// Updated in place: a new model would rebuild the rows and lose focus.
+    sources: Rc<VecModel<SourceRow>>,
+}
+
 thread_local! {
-    static WINDOW: RefCell<Option<SettingsWindow>> = const { RefCell::new(None) };
+    /// The open window only: a closing one is taken out at once.
+    static WINDOW: RefCell<Option<Open>> = const { RefCell::new(None) };
+    static SAVE_TIMER: Timer = Timer::default();
 }
 
 /// Open the window, or bring it to the front if it is already open.
 pub fn show() {
     let raised = WINDOW.with_borrow(|w| {
-        w.as_ref().map(|ui| {
-            ui.window().set_minimized(false);
-            ui.window().with_winit_window(|w| w.focus_window());
+        w.as_ref().map(|o| {
+            o.ui.window().set_minimized(false);
+            o.ui.window().with_winit_window(|w| w.focus_window());
         })
     });
     if raised.is_some() {
@@ -40,6 +52,7 @@ pub fn show() {
     p.on_choose(|id, v| changed(|| on_choose(&id, &v)));
     p.on_slide(|id, v| changed(|| on_slide(&id, v)));
     p.on_action(|id| changed(|| on_action(&id)));
+    p.on_slide_done(flush);
     p.on_source_enabled(|i, v| {
         changed(|| {
             if save_with(|s| s.sources.enabled.set(usize::try_from(i).unwrap_or(usize::MAX), v)) {
@@ -48,18 +61,24 @@ pub fn show() {
         })
     });
     ui.window().on_close_requested(|| {
-        // Dropped once this handler has returned, not from inside it.
-        Timer::single_shot(Duration::ZERO, || drop(WINDOW.with_borrow_mut(Option::take)));
+        flush();
+        // Out of WINDOW now (a `show()` before the drop opens a fresh window);
+        // dropped once this handler has returned, not from inside it.
+        let closing = WINDOW.with_borrow_mut(Option::take);
+        Timer::single_shot(Duration::ZERO, move || drop(closing));
         CloseRequestResponse::HideWindow
     });
-    fill(&ui);
+    let sources = Rc::new(VecModel::default());
+    p.set_sources(sources.clone().into());
+    let open = Open { ui, sources };
+    fill(&open);
     if let Some((x, y)) = win32::centred_on_primary(720.0, 560.0) {
-        ui.window().set_position(PhysicalPosition::new(x, y));
+        open.ui.window().set_position(PhysicalPosition::new(x, y));
     }
-    if let Err(e) = ui.show() {
+    if let Err(e) = open.ui.show() {
         return eprintln!("settings: cannot show window: {e}");
     }
-    WINDOW.with_borrow_mut(|w| *w = Some(ui));
+    WINDOW.with_borrow_mut(|w| *w = Some(open));
 }
 
 /// Refill the open window from the settings and the live snapshot (no-op when closed).
@@ -73,6 +92,27 @@ fn changed(apply: impl FnOnce()) {
     apply();
     tray::sync();
     refresh();
+}
+
+/// Write slider changes now (release, close, or `SAVE_EVERY` after the first step).
+fn flush() {
+    SAVE_TIMER.with(Timer::stop);
+    if let Err(e) = settings::flush() {
+        eprintln!("settings: not saved: {e}");
+    }
+}
+
+/// Apply at once (cache), write within `SAVE_EVERY`.
+fn save_soon(f: impl FnOnce(&mut Settings) -> Result<()>) -> bool {
+    let ok = settings::try_update_deferred(f).inspect_err(|e| eprintln!("settings: not applied: {e}")).is_ok();
+    if ok {
+        SAVE_TIMER.with(|t| {
+            if !t.running() {
+                t.start(TimerMode::SingleShot, SAVE_EVERY, flush);
+            }
+        });
+    }
+    ok
 }
 
 fn save(f: impl FnOnce(&mut Settings) -> Result<()>) -> bool {
@@ -157,12 +197,15 @@ fn on_choose(id: &str, v: &str) {
 /// Slider values arrive in display units (% or seconds).
 fn on_slide(id: &str, v: f32) {
     let applied = match id {
-        "opacity" => save(|s| s.appearance.set_opacity(v / 100.0)),
-        "intensity" => save(|s| s.appearance.set_funky_intensity(v / 100.0)),
-        "speed" => save(|s| s.appearance.set_funky_speed(v / 100.0)),
-        "force" => save(|s| s.appearance.set_funky_beat_emphasis(v / 100.0)),
+        "opacity" => save_soon(|s| s.appearance.set_opacity(v / 100.0)),
+        "intensity" => save_soon(|s| s.appearance.set_funky_intensity(v / 100.0)),
+        "speed" => save_soon(|s| s.appearance.set_funky_speed(v / 100.0)),
+        "force" => save_soon(|s| s.appearance.set_funky_beat_emphasis(v / 100.0)),
         // `as` saturates (negative/NaN -> 0); the setter caps the maximum.
-        "delay" => save_with(|s| s.window.set_hide_on_pause_delay(v.round() as u32)),
+        "delay" => save_soon(|s| {
+            s.window.set_hide_on_pause_delay(v.round() as u32);
+            Ok(())
+        }),
         _ => {
             eprintln!("settings: unknown slider {id}");
             false
@@ -188,11 +231,12 @@ fn on_action(id: &str) {
 }
 
 /// « Recharger le widget »: fresh widget window and media thread, same process.
+/// If the window cannot be rebuilt the old one stays; the media thread restarts anyway.
 fn reload() {
-    if let Err(e) = widget_window::rebuild() {
-        return eprintln!("settings: widget not rebuilt: {e}");
+    match widget_window::rebuild() {
+        Ok(()) => app::rebind(),
+        Err(e) => eprintln!("settings: widget not rebuilt: {e}"),
     }
-    app::rebind();
     crate::media::restart();
 }
 
@@ -205,7 +249,8 @@ fn status_text(s: SourceStatus) -> &'static str {
     }
 }
 
-fn fill(ui: &SettingsWindow) {
+fn fill(open: &Open) {
+    let ui = &open.ui;
     let s = settings::load();
     let (a, w) = (&s.appearance, &s.window);
     let p = ui.global::<Prefs>();
@@ -262,7 +307,7 @@ fn fill(ui: &SettingsWindow) {
             }
         })
         .collect();
-    p.set_sources(ModelRc::new(VecModel::from(rows)));
+    sync_model(&open.sources, rows);
     p.set_priority(s.sources.priority.as_str().into());
 
     p.set_has_track(now.title.is_some());
@@ -270,4 +315,42 @@ fn fill(ui: &SettingsWindow) {
     p.set_now_source(now.source.map_or("", Source::name).into());
     p.set_has_cover(now.cover.is_some());
     p.set_now_cover(now.cover.unwrap_or_default());
+}
+
+/// Rows of `new` that differ from `old` (or are new).
+fn changed_rows<T: PartialEq>(old: &[T], new: &[T]) -> Vec<usize> {
+    (0..new.len()).filter(|&i| old.get(i) != Some(&new[i])).collect()
+}
+
+/// Update `model` in place, touching only changed rows, so the repeater keeps
+/// its instances (and keyboard focus / screen-reader position).
+fn sync_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    let old: Vec<T> = model.iter().collect();
+    if old.len() != rows.len() {
+        return model.set_vec(rows);
+    }
+    for i in changed_rows(&old, &rows) {
+        model.set_row_data(i, rows[i].clone());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_changed_rows_are_rewritten() {
+        assert_eq!(changed_rows(&[1, 2, 3, 4], &[1, 2, 3, 4]), Vec::<usize>::new());
+        assert_eq!(changed_rows(&[1, 2, 3, 4], &[1, 9, 3, 8]), [1, 3]);
+        assert_eq!(changed_rows::<i32>(&[], &[5, 6]), [0, 1]);
+    }
+
+    #[test]
+    fn sync_model_keeps_unchanged_rows_and_resizes_when_needed() {
+        let model = VecModel::from(vec![1, 2, 3, 4]);
+        sync_model(&model, vec![1, 7, 3, 4]);
+        assert_eq!(model.iter().collect::<Vec<_>>(), [1, 7, 3, 4]);
+        sync_model(&model, vec![1, 2]);
+        assert_eq!(model.iter().collect::<Vec<_>>(), [1, 2]);
+    }
 }

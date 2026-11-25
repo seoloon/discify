@@ -26,11 +26,24 @@ component PresetCard {
     accessible-action-default => {
         clicked();
     }
+    forward-focus: focus;
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Space || e.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
     Rectangle {
         border-radius: 10px;
         background: root.selected ? Tokens.set-selected-bg : Tokens.set-card;
-        border-width: 1.5px;
-        border-color: root.selected ? Tokens.set-selected : transparent;
+        border-width: focus.has-focus ? 2px : 1.5px;
+        border-color: focus.has-focus ? Tokens.set-focus : root.selected ? Tokens.set-selected : transparent;
     }
 
     VerticalLayout {
@@ -267,6 +280,10 @@ export component ApparenceSection {
                 value: Prefs.opacity;
                 changed(v) => {
                     Prefs.slide("opacity", v);
+                }
+
+                released => {
+                    Prefs.slide-done();
                 }
             }
         }

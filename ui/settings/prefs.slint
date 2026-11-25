@@ -58,6 +58,8 @@ export global Prefs {
     callback toggle(id: string, value: bool);
     callback choose(id: string, value: string);
     callback slide(id: string, value: float);
+    // End of a slider drag: persist the deferred value now.
+    callback slide-done();
     callback action(id: string);
     callback source-enabled(index: int, value: bool);
 }
