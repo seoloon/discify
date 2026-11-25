@@ -252,6 +252,8 @@ fn set_layout_props(ui: &WidgetWindow, id: &str) {
 /// Apply `SCALE` through Slint's scale factor (monitor DPI x size_scale):
 /// the software renderer ignores `transform-scale`, and this keeps text
 /// crisp. Resizes the native window and re-clamps it onto a monitor.
+/// Relies on Slint 1.19.1 internals (pinned in Cargo.toml): re-verify
+/// scaling before bumping Slint.
 fn apply_scale() {
     let Some((w, h)) = with_ui(|ui| layouts::window_size(&ui.get_layout())) else { return };
     let Some(dpi) = with_winit(|w| w.scale_factor()) else { return };
