@@ -6,6 +6,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("settings error: {0}")]
     Settings(String),
+    #[error("windows error: {0}")]
+    Windows(#[from] windows::core::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
