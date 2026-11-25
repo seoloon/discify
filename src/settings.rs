@@ -267,27 +267,46 @@ fn cache() -> &'static Mutex<Option<Settings>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-/// Current settings; defaults (logged) if the file cannot be read.
+/// Current settings; defaults (logged, NOT cached) if the file cannot be read.
 pub fn load() -> Settings {
-    if let Some(cached) = cache().lock().expect("settings cache lock poisoned").clone() {
-        return cached;
-    }
-    let loaded = settings_path()
-        .and_then(|p| load_from_path(&p))
+    settings_path()
+        .and_then(|p| load_cached(&p, cache()))
         .unwrap_or_else(|e| {
             eprintln!("settings load failed ({e}), using defaults");
             Settings::default()
-        });
-    *cache().lock().expect("settings cache lock poisoned") = Some(loaded.clone());
-    loaded
+        })
 }
 
-/// Load, mutate, persist and refresh the cache.
+/// Load, mutate, persist and refresh the cache atomically. Errs (without
+/// writing) if the existing file could not be read.
 pub fn update(f: impl FnOnce(&mut Settings)) -> Result<()> {
-    let mut settings = load();
+    update_at(&settings_path()?, cache(), f)
+}
+
+fn load_cached(path: &Path, cache: &Mutex<Option<Settings>>) -> Result<Settings> {
+    let mut guard = cache.lock().expect("settings cache lock poisoned");
+    if let Some(cached) = guard.as_ref() {
+        return Ok(cached.clone());
+    }
+    let loaded = load_from_path(path)?;
+    *guard = Some(loaded.clone());
+    Ok(loaded)
+}
+
+fn update_at(
+    path: &Path,
+    cache: &Mutex<Option<Settings>>,
+    f: impl FnOnce(&mut Settings),
+) -> Result<()> {
+    // One guard held across read-modify-write so concurrent updates can't be lost.
+    let mut guard = cache.lock().expect("settings cache lock poisoned");
+    let mut settings = match guard.as_ref() {
+        Some(s) => s.clone(),
+        None => load_from_path(path)?,
+    };
     f(&mut settings);
-    save_to_path(&settings_path()?, &settings)?;
-    *cache().lock().expect("settings cache lock poisoned") = Some(settings);
+    save_to_path(path, &settings)?;
+    *guard = Some(settings);
     Ok(())
 }
 
@@ -412,5 +431,40 @@ mod tests {
         assert!(settings.window.resizable);
         assert_eq!(settings.appearance.player_layout, "compact");
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn concurrent_updates_are_not_lost() {
+        let path = temp_path("concurrent.json");
+        let _ = fs::remove_file(&path);
+        let cache = Mutex::new(None);
+        std::thread::scope(|sc| {
+            sc.spawn(|| {
+                for _ in 0..100 {
+                    update_at(&path, &cache, |s| s.window.size_scale += 0.001).unwrap();
+                }
+            });
+            sc.spawn(|| {
+                for _ in 0..100 {
+                    update_at(&path, &cache, |s| s.window.hide_on_pause_delay_seconds += 1).unwrap();
+                }
+            });
+        });
+        let loaded = load_from_path(&path).unwrap();
+        assert_eq!(loaded.window.hide_on_pause_delay_seconds, 130);
+        assert!((loaded.window.size_scale - 1.1).abs() < 1e-9);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn unreadable_path_errs_on_update_and_is_not_cached() {
+        let path = temp_path("is-a-dir");
+        fs::create_dir_all(&path).unwrap();
+        let cache = Mutex::new(None);
+        assert!(update_at(&path, &cache, |s| s.window.locked = true).is_err());
+        assert!(path.is_dir(), "path must be untouched");
+        assert!(load_cached(&path, &cache).is_err());
+        assert!(cache.lock().unwrap().is_none(), "defaults must not be cached");
+        let _ = fs::remove_dir(&path);
     }
 }

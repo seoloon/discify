@@ -210,4 +210,14 @@ mod tests {
     fn extract_returns_none_on_garbage_bytes() {
         assert!(extract(&[0, 1, 2, 3, 255, 254]).is_none());
     }
+
+    #[test]
+    fn solid_red_png_gives_red_dominant_and_is_dark() {
+        let img = image::RgbImage::from_pixel(8, 8, image::Rgb([200, 20, 20]));
+        let mut buf = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut buf, image::ImageFormat::Png).unwrap();
+        let p = extract(buf.get_ref()).expect("palette");
+        assert!(p.dominant.starts_with("#c") || p.dominant.starts_with("#b"), "{}", p.dominant);
+        assert!(p.is_dark);
+    }
 }
