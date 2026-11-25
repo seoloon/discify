@@ -45,6 +45,57 @@ export global Tokens {
     out property <color> knob: #FFFFFF; // Statut progress handle
     out property <color> knob-shadow: #00000059;
 
+    // Settings window (tokens.json > settings), single dark theme.
+    out property <color> set-bg: #111116;
+    out property <color> set-sidebar: #16141C;
+    out property <color> set-card: #1C1A23;
+    out property <color> set-inset: #111116;
+    out property <color> set-fg: #F2F2F5;
+    out property <color> set-fg2: #F2F2F5A3;
+    out property <color> set-divider: #FFFFFF0F;
+    out property <color> set-active: #7C3AED;
+    out property <color> set-active-nav-bg: #7C3AED33;
+    out property <color> set-active-icon: #C4B5FD;
+    out property <color> set-switch-off: #FFFFFF29;
+    out property <color> set-warn-bg: #E2A3551F;
+    out property <color> set-warn-fg: #F2C58E;
+    out property <color> set-info-bg: #7C3AED24;
+    out property <color> set-info-fg: #D8CCFE;
+    // Further fixed values from reference/settings/*.html.
+    out property <color> set-nav-fg: #F2F2F5AD; // 68 %
+    out property <color> set-nav-icon: #F2F2F580; // 50 %
+    out property <color> set-label: #F2F2F59E; // group labels, 62 %
+    out property <color> set-seg-off: #F2F2F5A8; // 66 %
+    out property <color> set-value: #F2F2F5BF; // slider values, 75 %
+    out property <color> set-sub: #F2F2F5CC; // sub-setting labels, 80 %
+    out property <color> set-hero-fg2: #F2F2F5B3; // 70 %
+    out property <color> set-monogram-fg: #F2F2F5D9; // 85 %
+    out property <color> set-dot-off: #F2F2F54D; // 30 %
+    out property <color> set-now-bg: #FFFFFF0A;
+    out property <color> set-outline: #FFFFFF29;
+    out property <color> set-key-rim: #FFFFFF14;
+    out property <color> set-key-edge: #FFFFFF1F;
+    out property <color> set-hero-rim: #C4B5FD38;
+    out property <color> set-selected: #8B5CF6;
+    out property <color> set-selected-bg: #7C3AED24;
+    out property <color> set-thumb-bg: #0C0B10;
+    out property <color> set-thumb-surface: #2A2733; // also the Sources monograms
+    out property <color> set-thumb-line: #F2F2F599;
+    out property <color> set-thumb-line2: #F2F2F54D;
+    out property <color> set-playing: #4ADE80;
+    out property <color> set-knob: #FFFFFF;
+    out property <color> set-on-active: #FFFFFF;
+    // The reference PNGs are Chrome's native range input with accent-color.
+    out property <color> set-track-rest: #EFEFEF;
+    out property <color> set-track-rim: #B2B2B2;
+    out property <[{ hex: string, color: color, name: string }]> accent-swatches: [
+        { hex: "#e2a355", color: #E2A355, name: "Ambre" },
+        { hex: "#a78bfa", color: #A78BFA, name: "Lilas" },
+        { hex: "#4ade80", color: #4ADE80, name: "Vert" },
+        { hex: "#f472b6", color: #F472B6, name: "Rose" },
+        { hex: "#60a5fa", color: #60A5FA, name: "Bleu" },
+    ];
+
     out property <string> font-ui: "Inter";
     out property <string> font-brand: "Space Grotesk";
     out property <string> font-mono: "JetBrains Mono";

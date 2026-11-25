@@ -1,0 +1,497 @@
+// Settings window controls, docs/design/reglages.md § Composants and
+// reference/settings/*.html. Settings-theme tokens only (Tokens.set-*).
+import { Tokens } from "../theme.slint";
+
+export struct Choice {
+    value: string,
+    label: string,
+}
+
+// Interrupteur: 40x22, radius 11, 16px knob, 150 ms.
+export component Toggle {
+    in property <bool> checked;
+    in property <string> label;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => {
+        toggled(!checked);
+    }
+
+    Rectangle {
+        border-radius: 11px;
+        background: root.checked ? Tokens.set-active : Tokens.set-switch-off;
+        border-width: focus.has-focus ? 2px : 0;
+        border-color: Tokens.set-active-icon;
+        animate background { duration: 150ms; }
+    }
+
+    Rectangle {
+        x: root.checked ? 21px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Tokens.set-knob;
+        animate x {
+            duration: 150ms;
+            easing: ease;
+        }
+    }
+
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled(!root.checked);
+        }
+    }
+}
+
+// Sélecteur segmenté. Full width with equal segments (`compact: false`,
+// on the window background) or content-sized inside a card (`compact`).
+export component Segmented {
+    in property <[Choice]> options;
+    in property <string> selected;
+    in property <bool> compact;
+    // Horizontal padding of a compact segment.
+    in property <length> pad: 14px;
+    callback choose(string);
+
+    Rectangle {
+        border-radius: root.compact ? 9px : 10px;
+        background: root.compact ? Tokens.set-inset : Tokens.set-card;
+    }
+
+    HorizontalLayout {
+        padding: root.compact ? 3px : 4px;
+        spacing: 4px;
+        for o in root.options: Rectangle {
+            property <bool> on: o.value == root.selected;
+            height: root.compact ? 28px : 34px;
+            // Full width: equal columns (preferred 0, same stretch).
+            horizontal-stretch: root.compact ? 0 : 1;
+            preferred-width: root.compact ? label.preferred-width + 2 * root.pad : 0px;
+            min-width: root.compact ? self.preferred-width : 0px;
+            border-radius: root.compact ? 6px : 7px;
+            background: on ? Tokens.set-active : transparent;
+            accessible-role: radio-button;
+            accessible-label: o.label;
+            accessible-checkable: true;
+            accessible-checked: on;
+            accessible-action-default => {
+                root.choose(o.value);
+            }
+            label := Text {
+                width: parent.width;
+                height: parent.height;
+                text: o.label;
+                font-size: 12px;
+                font-weight: 600;
+                color: on ? Tokens.set-on-active : Tokens.set-seg-off;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.choose(o.value);
+                }
+            }
+        }
+    }
+}
+
+// Curseur row: label (70 px, 54 as a sub-setting) + track + mono value (40 px).
+// Emits `changed` with the stepped value only when it differs.
+export component SliderRow {
+    in property <string> label;
+    in property <bool> sub;
+    in property <bool> divider;
+    in property <float> minimum;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <float> value;
+    in property <string> suffix: "%";
+    callback changed(float);
+    property <float> t: clamp((value - minimum) / (maximum - minimum), 0, 1);
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(value) + suffix;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-action-increment => {
+        set(value + step);
+    }
+    accessible-action-decrement => {
+        set(value - step);
+    }
+
+    function set(v: float) {
+        let stepped = clamp(round((v - minimum) / step) * step + minimum, minimum, maximum);
+        if stepped != value {
+            changed(stepped);
+        }
+    }
+
+    if root.divider: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Tokens.set-divider;
+    }
+
+    HorizontalLayout {
+        padding-left: root.sub ? 32px : 16px;
+        padding-right: 16px;
+        // A CSS border-top adds its 1px to the row.
+        padding-top: (root.sub ? 0 : 12px) + (root.divider ? 1px : 0);
+        padding-bottom: 12px;
+        spacing: 14px;
+        Text {
+            width: root.sub ? 54px : 70px;
+            text: root.label;
+            font-size: root.sub ? 12px : 13px;
+            font-weight: 600;
+            color: root.sub ? Tokens.set-sub : Tokens.set-fg;
+            vertical-alignment: center;
+        }
+
+        // Chrome's range input box: 2px side margins, ~20px tall.
+        track := Rectangle {
+            horizontal-stretch: 1;
+            height: 20px;
+            Rectangle {
+                x: 2px;
+                width: parent.width - 4px;
+                y: 6px;
+                height: 8px;
+                border-radius: 4px;
+                background: Tokens.set-track-rest;
+                border-width: 1px;
+                border-color: Tokens.set-track-rim;
+            }
+
+            Rectangle {
+                x: 2px;
+                y: 6px;
+                width: 8px + root.t * (parent.width - 20px);
+                height: 8px;
+                border-radius: 4px;
+                background: Tokens.set-active;
+            }
+
+            Rectangle {
+                x: 2px + root.t * (parent.width - 20px);
+                y: 2px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: Tokens.set-active;
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.set(root.minimum + clamp((self.mouse-x - 10px) / (self.width - 20px), 0, 1) * (root.maximum - root.minimum));
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.set(root.minimum + clamp((self.mouse-x - 10px) / (self.width - 20px), 0, 1) * (root.maximum - root.minimum));
+                    }
+                }
+            }
+        }
+
+        Text {
+            width: 40px;
+            text: round(root.value) + root.suffix;
+            font-family: Tokens.font-mono;
+            font-size: 12px;
+            font-weight: 500;
+            color: Tokens.set-value;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Swatch {
+    in property <color> color;
+    in property <bool> selected;
+    in property <string> label;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: selected;
+    accessible-action-default => {
+        clicked();
+    }
+    // 2px ring outside the swatch (box-shadow 0 0 0 2px).
+    Rectangle {
+        x: -2px;
+        y: -2px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: root.selected ? Tokens.set-fg : transparent;
+    }
+
+    Rectangle {
+        border-radius: 12px;
+        background: root.color;
+        border-width: 2px;
+        border-color: Tokens.set-card;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Pastilles de couleur: the 5 design accents, plus the current colour when
+// it is none of them (a legacy custom colour).
+export component Swatches {
+    in property <string> selected; // lowercase #rrggbb
+    in property <color> custom;
+    in property <bool> has-custom;
+    in property <string> label-prefix: "Accent";
+    callback choose(string);
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        for s in Tokens.accent-swatches: Swatch {
+            color: s.color;
+            selected: s.hex == root.selected;
+            label: root.label-prefix + " " + s.name;
+            clicked => {
+                root.choose(s.hex);
+            }
+        }
+        if root.has-custom: Swatch {
+            color: root.custom;
+            selected: true;
+            label: root.label-prefix + " personnalisée";
+        }
+    }
+}
+
+// Bouton principal (32, violet) / secondaire (30, outline).
+export component ActionButton {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+    height: primary ? 32px : 30px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+    Rectangle {
+        border-radius: root.primary ? 8px : 7px;
+        background: root.primary ? Tokens.set-active : transparent;
+        border-width: root.primary ? 0 : 1px;
+        border-color: Tokens.set-outline;
+    }
+
+    HorizontalLayout {
+        padding-left: root.primary ? 14px : 12px;
+        padding-right: self.padding-left;
+        Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 600;
+            color: root.primary ? Tokens.set-on-active : Tokens.set-fg;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Touche: mono 12, inset background, 1px rim and a brighter bottom edge.
+export component KeyCap {
+    in property <string> text;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    Rectangle {
+        border-radius: 6px;
+        background: Tokens.set-inset;
+        border-width: 1px;
+        border-color: Tokens.set-key-rim;
+    }
+
+    Rectangle {
+        x: 5px;
+        y: parent.height - 1px;
+        width: parent.width - 10px;
+        height: 1px;
+        background: Tokens.set-key-edge;
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        Text {
+            text: root.text;
+            font-family: Tokens.font-mono;
+            font-size: 12px;
+            font-weight: 500;
+            color: Tokens.set-fg;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Ligne réglage: title 13/600 + description 12 fg2, controls (children) on
+// the right; `indent` for a dependent sub-setting, `divider` = top rule.
+export component SettingRow {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> indent;
+    in property <bool> divider;
+    in property <length> pad-y: 12px;
+    in property <length> pad-x: 16px;
+    // Hero card (Funky Mode): 14/700 title, brighter description.
+    in property <bool> hero;
+    if root.divider: Rectangle {
+        y: 0;
+        height: 1px;
+        background: Tokens.set-divider;
+    }
+
+    HorizontalLayout {
+        padding-left: root.indent ? 32px : root.pad-x;
+        padding-right: root.pad-x;
+        // A CSS border-top adds its 1px to the row.
+        padding-top: root.pad-y + (root.divider ? 1px : 0);
+        padding-bottom: root.pad-y;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: root.hero ? 3px : 2px;
+            Text {
+                text: root.title;
+                font-size: root.hero ? 14px : 13px;
+                font-weight: root.hero ? 700 : 600;
+                color: Tokens.set-fg;
+                wrap: word-wrap;
+            }
+
+            if root.description != "": Text {
+                text: root.description;
+                font-size: 12px;
+                color: root.hero ? Tokens.set-hero-fg2 : Tokens.set-fg2;
+                wrap: word-wrap;
+            }
+        }
+
+        // Controls keep their own size, centred on the row.
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 16px;
+                @children
+            }
+        }
+    }
+}
+
+// Groupe: card #1C1A23, radius 12; rows stack inside. `hero` = violet tint + lilac rim.
+export component Group inherits Rectangle {
+    in property <bool> hero;
+    border-radius: 12px;
+    background: Tokens.set-card;
+    if root.hero: Rectangle {
+        border-radius: 12px;
+        background: Tokens.set-selected-bg;
+        border-width: 1px;
+        border-color: Tokens.set-hero-rim;
+    }
+    VerticalLayout {
+        @children
+    }
+}
+
+// Libellé de groupe: 11/600 capitals, tracking 0.08 em.
+export component GroupLabel inherits Text {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.88px;
+    color: Tokens.set-label;
+}
+
+export component SectionHeader {
+    in property <string> title;
+    in property <string> subtitle;
+    VerticalLayout {
+        spacing: 4px;
+        padding-bottom: 4px;
+        Text {
+            text: root.title;
+            font-family: Tokens.font-brand;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.48px;
+            color: Tokens.set-fg;
+        }
+
+        Text {
+            text: root.subtitle;
+            font-size: 13px;
+            color: Tokens.set-fg2;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Encart info (violet) / avertissement (ambre).
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> warn;
+    border-radius: 8px;
+    background: warn ? Tokens.set-warn-bg : Tokens.set-info-bg;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        Text {
+            text: root.text;
+            font-size: 12px;
+            color: root.warn ? Tokens.set-warn-fg : Tokens.set-info-fg;
+            wrap: word-wrap;
+        }
+    }
+}
