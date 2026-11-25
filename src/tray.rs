@@ -95,8 +95,17 @@ fn taskbar_is_light() -> bool {
     found.is_ok() && value == 1
 }
 
-fn checked(f: impl FnOnce(&Tray) -> &CheckMenuItem) -> bool {
-    TRAY.with_borrow(|t| t.as_ref().is_some_and(|t| f(t).is_checked()))
+/// Apply a check item's new state; put the checkbox back if `apply` fails
+/// (legacy lib.rs does the same for lock, click-through and Funky).
+fn toggle_check(item: impl Fn(&Tray) -> &CheckMenuItem, apply: impl FnOnce(bool) -> bool) {
+    let Some(next) = TRAY.with_borrow(|t| t.as_ref().map(|t| item(t).is_checked())) else { return };
+    if !apply(next) {
+        TRAY.with_borrow(|t| {
+            if let Some(t) = t {
+                item(t).set_checked(!next);
+            }
+        });
+    }
 }
 
 fn on_menu(id: &str) {
@@ -105,11 +114,13 @@ fn on_menu(id: &str) {
         "hide_widget" => widget_window::hide(),
         // shortcut: no settings window until Task 6.
         "open_settings" => eprintln!("tray: settings window not implemented yet"),
-        "toggle_lock" => widget_window::set_locked(checked(|t| &t.lock)),
-        "toggle_click_through" => widget_window::set_click_through(checked(|t| &t.click_through)),
-        "toggle_funky" => set_funky(checked(|t| &t.funky)),
+        "toggle_lock" => toggle_check(|t| &t.lock, widget_window::set_locked),
+        "toggle_click_through" => toggle_check(|t| &t.click_through, widget_window::set_click_through),
+        "toggle_funky" => toggle_check(|t| &t.funky, set_funky),
         "quit" => {
             widget_window::save_position();
+            // Drop the icon now so no ghost icon stays in the tray.
+            TRAY.with_borrow_mut(Option::take);
             let _ = slint::quit_event_loop();
         }
         _ => {}
@@ -119,15 +130,15 @@ fn on_menu(id: &str) {
 /// Flip Funky Mode (hotkey). The overlay itself is Task 7.
 pub fn toggle_funky() {
     let next = !settings::load().appearance.funky_mode;
-    set_funky(next);
-    set_funky_checked(next);
+    if set_funky(next) {
+        set_funky_checked(next);
+    }
 }
 
-fn set_funky(enabled: bool) {
-    if let Err(e) = settings::update(|s| s.appearance.funky_mode = enabled) {
-        eprintln!("tray: funky mode not saved: {e}");
-        set_funky_checked(!enabled);
-    }
+fn set_funky(enabled: bool) -> bool {
+    settings::update(|s| s.appearance.funky_mode = enabled)
+        .inspect_err(|e| eprintln!("tray: funky mode not saved: {e}"))
+        .is_ok()
 }
 
 /// Keep the tray checkbox truthful when Funky Mode changes elsewhere.

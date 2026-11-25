@@ -1,7 +1,7 @@
 //! Renders Compact with the design demo data (docs/design/README.md) to
 //! `<out>/mine-<sombre|clair|magic>.png`, for side-by-side checks against
 //! docs/design/reference/presets/compact-*.png:
-//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> sombre`
+//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> sombre [empty]`
 use discify::ui::{Theme, WidgetWindow};
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
@@ -27,7 +27,6 @@ fn main() {
     let out = std::env::args().nth(1).expect("out dir");
     let name = std::env::args().nth(2).expect("theme");
     let ui = WidgetWindow::new().unwrap();
-    ui.set_has_track(true);
     ui.set_title_text("Neon Tide".into());
     ui.set_artist("Lumen Park".into());
     ui.set_position_text("1:47".into());
@@ -35,6 +34,7 @@ fn main() {
     ui.set_progress(0.46);
     ui.set_cover(cover());
     ui.set_has_cover(true);
+    ui.set_has_track(std::env::args().nth(3).as_deref() != Some("empty"));
     let t = ui.global::<Theme>();
     t.set_opacity(1.0);
     t.set_light(name == "clair");
@@ -46,7 +46,7 @@ fn main() {
     slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
         let ui = weak.unwrap();
         let snap = ui.window().take_snapshot().unwrap();
-        image::save_buffer(format!("{out}/mine-{name}.png"), snap.as_bytes(), snap.width(), snap.height(), image::ExtendedColorType::Rgba8).unwrap();
+        image::save_buffer(format!("{out}/mine-{name}{}.png", std::env::args().nth(3).map_or(String::new(), |a| format!("-{a}"))), snap.as_bytes(), snap.width(), snap.height(), image::ExtendedColorType::Rgba8).unwrap();
         slint::quit_event_loop().unwrap();
     });
     slint::run_event_loop_until_quit().unwrap();

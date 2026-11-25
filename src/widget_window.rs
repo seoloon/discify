@@ -1,9 +1,10 @@
 //! The widget window: visibility (manual + hide-on-pause), drag, lock,
 //! click-through, position persistence. Port of legacy
 //! `window/{widget,position}.rs` and `spotify/playback.rs`'s hide-on-pause.
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
+use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 
@@ -22,6 +23,39 @@ thread_local! {
     static AUTO_HIDE_TIMER: Timer = Timer::default();
     static FADE_TIMER: Timer = Timer::default();
     static SAVE_TIMER: Timer = Timer::default();
+    static CREATING_WIDGET: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Select the winit backend. Its window-attributes hook is backend-wide, so it
+/// asks `skips_taskbar()`: only the widget (created through `create()`) loses
+/// its taskbar button; other windows (settings, Task 6) keep theirs.
+pub fn select_backend() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .with_winit_window_attributes_hook(|attrs| attrs.with_skip_taskbar(skips_taskbar()))
+        .select()
+}
+
+fn skips_taskbar() -> bool {
+    CREATING_WIDGET.get()
+}
+
+/// Run `f` with the hook in "widget" mode. Slint builds the window attributes
+/// (and calls the hook) synchronously when the window adapter is created.
+fn while_creating_widget<T>(f: impl FnOnce() -> T) -> T {
+    CREATING_WIDGET.set(true);
+    let out = f();
+    CREATING_WIDGET.set(false);
+    out
+}
+
+/// Create the widget window (no taskbar button).
+pub fn create() -> Result<WidgetWindow, slint::PlatformError> {
+    while_creating_widget(|| {
+        let ui = WidgetWindow::new()?;
+        let _ = ui.window(); // force the adapter (and the hook) to run inside the scope
+        Ok(ui)
+    })
 }
 
 pub(crate) fn with_ui<R>(f: impl FnOnce(&WidgetWindow) -> R) -> Option<R> {
@@ -52,8 +86,8 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
     ui.on_next(|| media::send(media::Command::Next));
     ui.on_previous(|| media::send(media::Command::Previous));
     ui.on_seek(|fraction| {
-        if let Some(d) = app::duration() {
-            media::send(media::Command::Seek(d.mul_f32(fraction.clamp(0.0, 1.0))));
+        if let Some(target) = app::duration().and_then(|d| seek_target(d, fraction)) {
+            media::send(media::Command::Seek(target));
         }
     });
 
@@ -83,6 +117,11 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
         let _ = cell.set(ui);
     });
     Ok(())
+}
+
+/// Seek position for a 0..1 bar fraction; `None` for NaN/infinite input.
+fn seek_target(duration: Duration, fraction: f32) -> Option<Duration> {
+    fraction.is_finite().then(|| duration.mul_f32(fraction.clamp(0.0, 1.0)))
 }
 
 /// Legacy `position::restore` fallback: if the saved spot lies on no
@@ -150,21 +189,28 @@ fn fade_out() {
     });
 }
 
-pub fn set_locked(locked: bool) {
-    with_ui(|ui| ui.set_locked(locked));
+/// Returns false (nothing changed) if the setting could not be saved.
+pub fn set_locked(locked: bool) -> bool {
     if let Err(e) = settings::update(|s| s.window.locked = locked) {
         eprintln!("widget: lock not saved: {e}");
+        return false;
     }
+    with_ui(|ui| ui.set_locked(locked));
+    true
 }
 
-pub fn set_click_through(enabled: bool) {
+/// Returns false (nothing changed) if it could not be applied or saved.
+pub fn set_click_through(enabled: bool) -> bool {
     if let Some(Err(e)) = with_winit(|w| w.set_cursor_hittest(!enabled)) {
         eprintln!("widget: click-through failed: {e}");
-        return;
+        return false;
     }
     if let Err(e) = settings::update(|s| s.window.click_through = enabled) {
         eprintln!("widget: click-through not saved: {e}");
+        let _ = with_winit(|w| w.set_cursor_hittest(enabled));
+        return false;
     }
+    true
 }
 
 /// Live uniform scale (clamped); persisting `size_scale` is the caller's job.
@@ -303,6 +349,23 @@ mod tests {
         let left: MonitorRect = (-1920, 0, 1920, 1080);
         let result = compute_restore_position(&[HD, left], Some(HD), -1000, 200, WIDGET.0, WIDGET.1);
         assert_eq!(result, (-1000, 200));
+    }
+
+    #[test]
+    fn only_windows_created_as_the_widget_skip_the_taskbar() {
+        assert!(!skips_taskbar());
+        assert!(while_creating_widget(skips_taskbar));
+        assert!(!skips_taskbar());
+    }
+
+    #[test]
+    fn seek_target_clamps_and_rejects_non_finite_fractions() {
+        let d = Duration::from_secs(200);
+        assert_eq!(seek_target(d, 0.5), Some(Duration::from_secs(100)));
+        assert_eq!(seek_target(d, -1.0), Some(Duration::ZERO));
+        assert_eq!(seek_target(d, 2.0), Some(d));
+        assert_eq!(seek_target(d, f32::NAN), None);
+        assert_eq!(seek_target(d, f32::INFINITY), None);
     }
 
     const DELAY: Duration = Duration::from_secs(30);

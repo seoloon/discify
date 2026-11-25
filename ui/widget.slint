@@ -90,11 +90,15 @@ export component WidgetWindow inherits Window {
                 position-text: root.position-text;
                 duration-text: root.duration-text;
             }
-            // Empty state: legacy string; the design has no empty-state screen.
+            // Empty state (no design screen; controller's call): centred in the content box.
             if !root.has-track: Text {
                 x: root.inset;
                 y: root.inset;
-                text: "Aucune lecture en cours sur Spotify.";
+                width: parent.width - 2 * root.inset;
+                height: parent.height - 2 * root.inset;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: "Aucune lecture en cours";
                 font-size: 13px;
                 color: Theme.fg2;
             }

@@ -55,6 +55,7 @@ export component CompactLayout {
                     Marquee {
                         height: 15px * 1.25;
                         text: root.title;
+                        active: root.playing;
                         font-size: 15px;
                         font-weight: 600;
                         text-color: Theme.fg;
@@ -63,6 +64,7 @@ export component CompactLayout {
                     Marquee {
                         height: 13px * 1.25;
                         text: root.artist;
+                        active: root.playing;
                         font-size: 13px;
                         text-color: Theme.fg2;
                     }

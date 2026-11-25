@@ -53,7 +53,7 @@ fn compute_palette(bytes: &[u8]) -> Option<Palette> {
         return Some(Palette {
             dominant: "#282828".into(),
             secondary: "#3a3a3a".into(),
-            accent: "#1db954".into(),
+            accent: "#E2A355".into(), // design default accent (docs/design tokens)
             is_dark: true,
         });
     }
@@ -219,5 +219,14 @@ mod tests {
         let p = extract(buf.get_ref()).expect("palette");
         assert!(p.dominant.starts_with("#c") || p.dominant.starts_with("#b"), "{}", p.dominant);
         assert!(p.is_dark);
+    }
+
+    #[test]
+    fn fully_transparent_cover_falls_back_to_the_default_accent() {
+        let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 0]));
+        let mut buf = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut buf, image::ImageFormat::Png).unwrap();
+        let p = extract(buf.get_ref()).expect("palette");
+        assert_eq!(p.accent, "#E2A355");
     }
 }
