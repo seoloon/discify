@@ -48,6 +48,7 @@ thread_local! {
 pub fn start() {
     let (tx, rx) = mpsc::channel::<Snapshot>();
     media::spawn(tx);
+    apply_sources();
     let spawned = std::thread::Builder::new().name("media-ui".into()).spawn(move || {
         let mut last_cover: Option<Vec<u8>> = None;
         for snap in rx {
@@ -62,6 +63,13 @@ pub fn start() {
     if let Err(e) = spawned {
         eprintln!("app: cannot start media bridge: {e}");
     }
+}
+
+/// Push `Settings.sources` to the media thread (live).
+pub fn apply_sources() {
+    let s = settings::load().sources;
+    let priority = if s.priority == "list_order" { media::Priority::ListOrder } else { media::Priority::LatestStarted };
+    media::set_policy(media::Policy { enabled: s.enabled.as_array(), priority });
 }
 
 fn decode_cover(bytes: &[u8]) -> Option<Cover> {

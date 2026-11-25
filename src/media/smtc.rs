@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,7 +20,7 @@ use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::core::RuntimeType;
 
 use super::filter::source_of;
-use super::{Command, Snapshot, Source, Track};
+use super::{Command, Policy, Priority, Snapshot, Source, SourceStatus, Track};
 use crate::error::Result;
 
 #[derive(Clone, Copy)]
@@ -30,18 +30,45 @@ enum Msg {
     /// One-shot: drop the cached cover and read the thumbnail again.
     RecheckCover,
     Cmd(Command),
+    /// Unsubscribe and end the thread (`restart`).
+    Stop,
 }
 
 const COVER_RECHECK_DELAY: Duration = Duration::from_millis(400);
 
-/// Inbox of the media thread; set once by `spawn`, used by `send` from any thread.
-static EVENTS: OnceLock<Sender<Msg>> = OnceLock::new();
+/// Inbox of the current media thread, used by `send` from any thread;
+/// replaced by `restart`.
+static EVENTS: Mutex<Option<Sender<Msg>>> = Mutex::new(None);
+/// Snapshot consumer, set once by `spawn`.
+static OUT: OnceLock<Sender<Snapshot>> = OnceLock::new();
+static POLICY: Mutex<Policy> = Mutex::new(Policy { enabled: [true; 4], priority: Priority::LatestStarted });
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub fn spawn(tx: Sender<Snapshot>) {
+    if OUT.set(tx).is_err() {
+        return eprintln!("media: backend already running");
+    }
+    start_thread();
+}
+
+/// Stop the media thread and start a fresh one (« Recharger le widget »): new
+/// session manager, subscriptions and caches; it sends a snapshot right away.
+/// shortcut: a thread hung inside a WinRT call is abandoned, not killed.
+pub fn restart() {
+    if OUT.get().is_none() {
+        return eprintln!("media: restart before spawn");
+    }
+    start_thread();
+}
+
+fn start_thread() {
+    let Some(tx) = OUT.get().cloned() else { return };
     let (ev_tx, ev_rx) = mpsc::channel();
-    if EVENTS.set(ev_tx.clone()).is_err() {
-        eprintln!("media: backend already running");
-        return;
+    if let Some(old) = lock(&EVENTS).replace(ev_tx.clone()) {
+        let _ = old.send(Msg::Stop);
     }
     let spawned = std::thread::Builder::new().name("smtc".into()).spawn(move || {
         if let Err(e) = run(&tx, &ev_tx, &ev_rx) {
@@ -53,33 +80,45 @@ pub fn spawn(tx: Sender<Snapshot>) {
     }
 }
 
+fn post(msg: Msg) -> bool {
+    lock(&EVENTS).as_ref().is_some_and(|ev| ev.send(msg).is_ok())
+}
+
 pub fn send(cmd: Command) {
-    match EVENTS.get() {
-        Some(ev) => {
-            let _ = ev.send(Msg::Cmd(cmd));
-        }
-        None => eprintln!("media: {cmd:?} sent before spawn"),
+    if !post(Msg::Cmd(cmd)) {
+        eprintln!("media: {cmd:?} sent before spawn");
     }
+}
+
+/// Apply `Settings.sources` live: the selection is re-evaluated and a fresh
+/// snapshot sent at once.
+pub fn set_policy(policy: Policy) {
+    *lock(&POLICY) = policy;
+    post(Msg::Refresh);
 }
 
 fn run(tx: &Sender<Snapshot>, ev_tx: &Sender<Msg>, ev_rx: &Receiver<Msg>) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
     let manager = Manager::RequestAsync()?.join()?;
-    manager.SessionsChanged(&notify(ev_tx, Msg::Sessions))?;
-    manager.CurrentSessionChanged(&notify(ev_tx, Msg::Refresh))?;
+    let sessions_token = manager.SessionsChanged(&notify(ev_tx, Msg::Sessions))?;
+    let current_token = manager.CurrentSessionChanged(&notify(ev_tx, Msg::Refresh))?;
     let mut state = State::default();
     let _ = ev_tx.send(Msg::Sessions);
     let mut last: Option<Snapshot> = None;
     while let Ok(first) = ev_rx.recv() {
         // Coalesce event bursts into one rebuild.
-        let (mut resubscribe, mut refresh) = (false, false);
+        let (mut resubscribe, mut refresh, mut stop) = (false, false, false);
         for msg in std::iter::once(first).chain(ev_rx.try_iter()) {
             match msg {
                 Msg::Sessions => (resubscribe, refresh) = (true, true),
                 Msg::Refresh => refresh = true,
                 Msg::RecheckCover => (state.cover, refresh) = (None, true),
                 Msg::Cmd(cmd) => state.command(cmd),
+                Msg::Stop => stop = true,
             }
+        }
+        if stop {
+            break;
         }
         if resubscribe {
             state.resubscribe(&manager, ev_tx);
@@ -96,6 +135,9 @@ fn run(tx: &Sender<Snapshot>, ev_tx: &Sender<Msg>, ev_rx: &Receiver<Msg>) -> Res
         }
         last = Some(snapshot);
     }
+    state.unsubscribe();
+    let _ = manager.RemoveSessionsChanged(sessions_token);
+    let _ = manager.RemoveCurrentSessionChanged(current_token);
     Ok(())
 }
 
@@ -110,15 +152,14 @@ fn same_snapshot(prev: &Snapshot, new: &Snapshot) -> bool {
         && prev.playing == new.playing
         && prev.source == new.source
         && prev.source_pid == new.source_pid
+        && prev.sources == new.sources
         && expected.abs_diff(new.position) < Duration::from_millis(250)
 }
 
 fn schedule_cover_recheck() {
     let spawned = std::thread::Builder::new().spawn(|| {
         std::thread::sleep(COVER_RECHECK_DELAY);
-        if let Some(ev) = EVENTS.get() {
-            let _ = ev.send(Msg::RecheckCover);
-        }
+        post(Msg::RecheckCover);
     });
     if let Err(e) = spawned {
         eprintln!("media: cannot schedule cover recheck: {e}");
@@ -152,13 +193,17 @@ struct State {
 }
 
 impl State {
-    fn resubscribe(&mut self, manager: &Manager, ev: &Sender<Msg>) {
+    fn unsubscribe(&mut self) {
         for sub in self.subs.drain(..) {
             let [props, playback, timeline] = sub.tokens;
             let _ = sub.session.RemoveMediaPropertiesChanged(props);
             let _ = sub.session.RemovePlaybackInfoChanged(playback);
             let _ = sub.session.RemoveTimelinePropertiesChanged(timeline);
         }
+    }
+
+    fn resubscribe(&mut self, manager: &Manager, ev: &Sender<Msg>) {
+        self.unsubscribe();
         self.pid = None; // the player may have restarted under a new pid
         let sessions = match manager.GetSessions() {
             Ok(sessions) => sessions,
@@ -194,14 +239,19 @@ impl State {
         let candidates: Vec<Candidate> = since
             .into_iter()
             .zip(&props)
-            .map(|(playing_since, p)| Candidate {
+            .zip(&self.subs)
+            .map(|((playing_since, p), sub)| Candidate {
                 playing_since,
                 has_track: p.as_ref().and_then(|p| p.Title().ok()).is_some_and(|t| !t.is_empty()),
+                source: sub.source,
             })
             .collect();
+        let policy = *lock(&POLICY);
+        let sources = statuses(&candidates, &policy);
         let previous = self.selected.as_ref().and_then(|a| self.subs.iter().position(|s| &s.aumid == a));
-        let Some(i) = pick_session(&candidates, previous) else {
-            return Snapshot { track: None, playing: false, position: Duration::ZERO, position_at: now, source_pid: None, source: None };
+        let Some(i) = pick_session(&candidates, previous, &policy) else {
+            self.selected = None;
+            return Snapshot { track: None, playing: false, position: Duration::ZERO, position_at: now, source_pid: None, source: None, sources };
         };
         let (session, aumid, source) = (self.subs[i].session.clone(), self.subs[i].aumid.clone(), self.subs[i].source);
         let playing = candidates[i].playing_since.is_some();
@@ -217,7 +267,7 @@ impl State {
             }
         };
         self.selected = Some(aumid);
-        Snapshot { track, playing, position, position_at, source_pid, source: Some(source) }
+        Snapshot { track, playing, position, position_at, source_pid, source: Some(source), sources }
     }
 
     fn track(&mut self, props: &Props, duration: Duration) -> Option<Track> {
@@ -351,16 +401,39 @@ fn find_pid(source: Source) -> Option<u32> {
 pub(crate) struct Candidate {
     pub playing_since: Option<Instant>,
     pub has_track: bool,
+    pub source: Source,
 }
 
-/// Most recently started playing session, else the previous pick if it still has a track,
-/// else the last session with a track.
-pub(crate) fn pick_session(candidates: &[Candidate], previous: Option<usize>) -> Option<usize> {
-    let playing = candidates.iter().enumerate().filter_map(|(i, c)| Some((c.playing_since?, i))).max();
+/// Among enabled sessions: the playing one that ranks first (list order if asked, then the
+/// most recently started), else the previous pick if it still has a track, else the last
+/// session with a track.
+pub(crate) fn pick_session(candidates: &[Candidate], previous: Option<usize>, policy: &Policy) -> Option<usize> {
+    let allowed = |i: usize| candidates.get(i).filter(|c| policy.enabled[c.source.index()]);
+    let rank = |c: &Candidate| match policy.priority {
+        Priority::ListOrder => Source::ALL.len() - c.source.index(),
+        Priority::LatestStarted => 0,
+    };
+    let playing = (0..candidates.len()).filter_map(|i| allowed(i).and_then(|c| Some((rank(c), c.playing_since?, i)))).max();
     playing
-        .map(|(_, i)| i)
-        .or_else(|| previous.filter(|&i| candidates.get(i).is_some_and(|c| c.has_track)))
-        .or_else(|| candidates.iter().rposition(|c| c.has_track))
+        .map(|(_, _, i)| i)
+        .or_else(|| previous.filter(|&i| allowed(i).is_some_and(|c| c.has_track)))
+        .or_else(|| (0..candidates.len()).rev().find(|&i| allowed(i).is_some_and(|c| c.has_track)))
+}
+
+/// Per-app status in list order: disabled apps are `Ignored` whatever they do.
+pub(crate) fn statuses(candidates: &[Candidate], policy: &Policy) -> [SourceStatus; 4] {
+    Source::ALL.map(|source| {
+        let mut sessions = candidates.iter().filter(|c| c.source == source).peekable();
+        if !policy.enabled[source.index()] {
+            SourceStatus::Ignored
+        } else if sessions.peek().is_none() {
+            SourceStatus::NotDetected
+        } else if sessions.any(|c| c.playing_since.is_some()) {
+            SourceStatus::Playing
+        } else {
+            SourceStatus::Idle
+        }
+    })
 }
 
 #[cfg(test)]
@@ -368,7 +441,73 @@ mod tests {
     use super::*;
 
     fn c(playing_since: Option<Instant>, has_track: bool) -> Candidate {
-        Candidate { playing_since, has_track }
+        Candidate { playing_since, has_track, source: Source::Spotify }
+    }
+
+    fn cs(source: Source, playing_since: Option<Instant>, has_track: bool) -> Candidate {
+        Candidate { playing_since, has_track, source }
+    }
+
+    const ALL: Policy = Policy { enabled: [true; 4], priority: Priority::LatestStarted };
+
+    #[test]
+    fn disabled_app_is_never_picked_and_reported_ignored() {
+        let t = Instant::now();
+        let cands = [cs(Source::Spotify, Some(t + Duration::from_secs(1)), true), cs(Source::Deezer, Some(t), true)];
+        let no_spotify = Policy { enabled: [false, true, true, true], ..ALL };
+        assert_eq!(pick_session(&cands, Some(0), &ALL), Some(0));
+        assert_eq!(pick_session(&cands, Some(0), &no_spotify), Some(1));
+        // paused fallbacks skip it too
+        let paused = [cs(Source::Spotify, None, true)];
+        assert_eq!(pick_session(&paused, Some(0), &no_spotify), None);
+        use SourceStatus::*;
+        assert_eq!(statuses(&cands, &no_spotify), [Ignored, Playing, NotDetected, NotDetected]);
+    }
+
+    #[test]
+    fn list_order_prefers_earlier_apps_over_recency() {
+        let t = Instant::now();
+        let s = |i| Some(t + Duration::from_secs(i));
+        let cands = [
+            cs(Source::YouTubeMusic, s(4), true),
+            cs(Source::AppleMusic, s(3), true),
+            cs(Source::Deezer, s(1), true),
+            cs(Source::Spotify, None, true),
+        ];
+        let order = Policy { priority: Priority::ListOrder, ..ALL };
+        assert_eq!(pick_session(&cands, None, &ALL), Some(0)); // most recent
+        assert_eq!(pick_session(&cands, None, &order), Some(2)); // Deezer: Spotify is paused
+        let spotify_plays = [cands[0].clone_with(s(5)), cs(Source::Spotify, s(0), true)];
+        assert_eq!(pick_session(&spotify_plays, None, &order), Some(1));
+    }
+
+    #[test]
+    fn policy_change_changes_selection() {
+        let t = Instant::now();
+        let cands = [cs(Source::Spotify, Some(t), true), cs(Source::Deezer, Some(t + Duration::from_secs(1)), true)];
+        let picked = pick_session(&cands, None, &ALL);
+        assert_eq!(picked, Some(1));
+        let order = Policy { priority: Priority::ListOrder, ..ALL };
+        assert_eq!(pick_session(&cands, picked, &order), Some(0));
+        let only_deezer_off = Policy { enabled: [true, false, true, true], ..ALL };
+        assert_eq!(pick_session(&cands, picked, &only_deezer_off), Some(0));
+    }
+
+    #[test]
+    fn statuses_report_playing_idle_and_missing_apps() {
+        use SourceStatus::*;
+        let t = Instant::now();
+        let cands = [cs(Source::Deezer, None, true), cs(Source::Spotify, Some(t), true), cs(Source::Deezer, Some(t), false)];
+        assert_eq!(statuses(&cands, &ALL), [Playing, Playing, NotDetected, NotDetected]);
+        let cands = [cs(Source::Deezer, None, true), cs(Source::YouTubeMusic, None, false)];
+        assert_eq!(statuses(&cands, &ALL), [NotDetected, Idle, NotDetected, Idle]);
+        assert_eq!(statuses(&[], &Policy { enabled: [false; 4], ..ALL }), [Ignored; 4]);
+    }
+
+    impl Candidate {
+        fn clone_with(&self, playing_since: Option<Instant>) -> Candidate {
+            Candidate { playing_since, has_track: self.has_track, source: self.source }
+        }
     }
 
     #[test]
@@ -376,15 +515,15 @@ mod tests {
         let t = Instant::now();
         let later = Some(t + Duration::from_secs(1));
         let cands = [c(Some(t), true), c(None, true), c(later, true)];
-        assert_eq!(pick_session(&cands, Some(1)), Some(2));
+        assert_eq!(pick_session(&cands, Some(1), &ALL), Some(2));
     }
 
     #[test]
     fn falls_back_to_previous_with_track_then_last_with_track() {
         let cands = [c(None, true), c(None, true), c(None, false)];
-        assert_eq!(pick_session(&cands, Some(0)), Some(0));
-        assert_eq!(pick_session(&cands, Some(2)), Some(1));
-        assert_eq!(pick_session(&cands, None), Some(1));
+        assert_eq!(pick_session(&cands, Some(0), &ALL), Some(0));
+        assert_eq!(pick_session(&cands, Some(2), &ALL), Some(1));
+        assert_eq!(pick_session(&cands, None, &ALL), Some(1));
     }
 
     #[test]
@@ -396,7 +535,7 @@ mod tests {
         update_playing_since(&mut since, &[s("B", true)], t + Duration::from_secs(1)); // A vanished
         let now = update_playing_since(&mut since, &[s("A", true), s("B", true)], t + Duration::from_secs(2));
         let cands = [c(now[0], true), c(now[1], true)];
-        assert_eq!(pick_session(&cands, Some(1)), Some(0));
+        assert_eq!(pick_session(&cands, Some(1), &ALL), Some(0));
     }
 
     #[test]
@@ -421,7 +560,7 @@ mod tests {
 
     fn snap(playing: bool, position_ms: u64, at: Instant) -> Snapshot {
         let track = Track { title: "t".into(), artist: "a".into(), album: "al".into(), cover: Some(vec![1]), duration: Duration::from_secs(200) };
-        Snapshot { track: Some(track), playing, position: Duration::from_millis(position_ms), position_at: at, source_pid: Some(1), source: Some(Source::Spotify) }
+        Snapshot { track: Some(track), playing, position: Duration::from_millis(position_ms), position_at: at, source_pid: Some(1), source: Some(Source::Spotify), sources: [SourceStatus::Playing; 4] }
     }
 
     #[test]
@@ -445,8 +584,8 @@ mod tests {
 
     #[test]
     fn empty_when_nothing_plays_or_has_track() {
-        assert_eq!(pick_session(&[c(None, false)], Some(0)), None);
-        assert_eq!(pick_session(&[], None), None);
-        assert_eq!(pick_session(&[c(None, true)], Some(5)), Some(0));
+        assert_eq!(pick_session(&[c(None, false)], Some(0), &ALL), None);
+        assert_eq!(pick_session(&[], None, &ALL), None);
+        assert_eq!(pick_session(&[c(None, true)], Some(5), &ALL), Some(0));
     }
 }

@@ -20,6 +20,8 @@ pub struct Settings {
     pub window: WindowSettings,
     #[serde(default)]
     pub appearance: AppearanceSettings,
+    #[serde(default)]
+    pub sources: Sources,
 }
 
 fn current_version() -> u32 {
@@ -32,6 +34,7 @@ impl Default for Settings {
             schema_version: CURRENT_SCHEMA_VERSION,
             window: WindowSettings::default(),
             appearance: AppearanceSettings::default(),
+            sources: Sources::default(),
         }
     }
 }
@@ -107,6 +110,13 @@ pub struct AppearanceSettings {
     /// opt-in even by Funky Mode's own standards.
     #[serde(default)]
     pub funky_mode_burn_eyes: bool,
+    /// Overlay look: `"neon"` (glowing border) or `"led"` (segment chase),
+    /// docs/design/funky.md.
+    #[serde(default = "default_funky_style")]
+    pub funky_mode_style: String,
+    /// Small "FUNKY · BPM · beats" pill at the top of the overlay.
+    #[serde(default)]
+    pub funky_mode_tempo_indicator: bool,
 }
 
 fn default_layout() -> String {
@@ -132,6 +142,9 @@ fn default_funky_color_source() -> String {
 }
 fn default_funky_custom_color() -> String {
     "#ec4899".to_string()
+}
+fn default_funky_style() -> String {
+    "neon".to_string()
 }
 fn default_funky_intensity() -> f32 {
     1.0
@@ -169,7 +182,156 @@ impl Default for AppearanceSettings {
             funky_mode_beat_emphasis_enabled: true,
             funky_mode_strobe: false,
             funky_mode_burn_eyes: false,
+            funky_mode_style: default_funky_style(),
+            funky_mode_tempo_indicator: false,
         }
+    }
+}
+
+const COVER_SHAPES: &[&str] = &["square", "canvas", "vinyl", "none"];
+const THEME_MODES: &[&str] = &["dark", "light"];
+const FUNKY_COLOR_SOURCES: &[&str] = &["cover", "random", "solid"];
+const FUNKY_STYLES: &[&str] = &["neon", "led"];
+const PRIORITIES: &[&str] = &["latest_started", "list_order"];
+/// Opacity slider bounds (legacy `set_opacity`).
+pub const OPACITY_RANGE: (f32, f32) = (0.2, 1.0);
+/// Legacy `set_hide_on_pause_delay` clamp; the UI slider stops at 300 s.
+pub const HIDE_ON_PAUSE_DELAY_MAX: u32 = 3600;
+
+/// Validation ported from legacy `appearance.rs` / `window/widget.rs`:
+/// invalid values are rejected (nothing stored), numbers are clamped.
+fn one_of(value: &str, allowed: &[&str], field: &str) -> Result<String> {
+    if allowed.contains(&value) {
+        Ok(value.to_string())
+    } else {
+        Err(Error::Settings(format!("Valeur invalide pour {field} : \"{value}\" (attendu : {})", allowed.join(", "))))
+    }
+}
+
+fn hex_color(value: &str) -> Result<String> {
+    let ok = value.starts_with('#') && matches!(value.len(), 4 | 7) && value[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if ok { Ok(value.to_string()) } else { Err(Error::Settings(format!("Couleur invalide : \"{value}\""))) }
+}
+
+fn clamped<T: PartialOrd + Copy + Into<f64>>(value: T, (lo, hi): (T, T)) -> Result<T> {
+    if !value.into().is_finite() {
+        return Err(Error::Settings("Valeur numérique invalide".into()));
+    }
+    Ok(if value < lo { lo } else if value > hi { hi } else { value })
+}
+
+impl AppearanceSettings {
+    pub fn set_player_layout(&mut self, id: &str) -> Result<()> {
+        // `find` falls back to compact for unknown ids.
+        if crate::layouts::find(id) != id {
+            return Err(Error::Settings(format!("Valeur invalide pour player_layout : \"{id}\"")));
+        }
+        self.player_layout = id.to_string();
+        Ok(())
+    }
+    pub fn set_cover_shape(&mut self, v: &str) -> Result<()> {
+        self.cover_shape = one_of(v, COVER_SHAPES, "cover_shape")?;
+        Ok(())
+    }
+    pub fn set_theme_mode(&mut self, v: &str) -> Result<()> {
+        self.theme_mode = one_of(v, THEME_MODES, "theme_mode")?;
+        Ok(())
+    }
+    pub fn set_tint_color(&mut self, v: &str) -> Result<()> {
+        self.tint_color = hex_color(v)?;
+        Ok(())
+    }
+    pub fn set_opacity(&mut self, v: f32) -> Result<()> {
+        self.opacity = clamped(v, OPACITY_RANGE)?;
+        Ok(())
+    }
+    pub fn set_funky_color_source(&mut self, v: &str) -> Result<()> {
+        self.funky_mode_color_source = one_of(v, FUNKY_COLOR_SOURCES, "funky_mode_color_source")?;
+        Ok(())
+    }
+    pub fn set_funky_custom_color(&mut self, v: &str) -> Result<()> {
+        self.funky_mode_custom_color = hex_color(v)?;
+        Ok(())
+    }
+    pub fn set_funky_style(&mut self, v: &str) -> Result<()> {
+        self.funky_mode_style = one_of(v, FUNKY_STYLES, "funky_mode_style")?;
+        Ok(())
+    }
+    pub fn set_funky_intensity(&mut self, v: f32) -> Result<()> {
+        self.funky_mode_intensity = clamped(v, FUNKY_INTENSITY_RANGE)?;
+        Ok(())
+    }
+    pub fn set_funky_speed(&mut self, v: f32) -> Result<()> {
+        self.funky_mode_speed = clamped(v, FUNKY_SPEED_RANGE)?;
+        Ok(())
+    }
+    pub fn set_funky_beat_emphasis(&mut self, v: f32) -> Result<()> {
+        self.funky_mode_beat_emphasis = clamped(v, FUNKY_BEAT_EMPHASIS_RANGE)?;
+        Ok(())
+    }
+}
+
+/// Which allowed players Discify may show, and who wins when several play.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Sources {
+    #[serde(default)]
+    pub enabled: EnabledSources,
+    /// `"latest_started"` (the most recently started player wins) or
+    /// `"list_order"` (Spotify > Deezer > Apple Music > YouTube Music).
+    #[serde(default = "default_priority")]
+    pub priority: String,
+}
+
+fn default_priority() -> String {
+    "latest_started".to_string()
+}
+
+impl Default for Sources {
+    fn default() -> Self {
+        Self { enabled: EnabledSources::default(), priority: default_priority() }
+    }
+}
+
+impl Sources {
+    pub fn set_priority(&mut self, v: &str) -> Result<()> {
+        self.priority = one_of(v, PRIORITIES, "sources.priority")?;
+        Ok(())
+    }
+}
+
+/// Per-app switch, in list order (same order as `media::Source`).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct EnabledSources {
+    #[serde(default = "default_true")]
+    pub spotify: bool,
+    #[serde(default = "default_true")]
+    pub deezer: bool,
+    #[serde(default = "default_true")]
+    pub applemusic: bool,
+    #[serde(default = "default_true")]
+    pub youtubemusic: bool,
+}
+
+impl Default for EnabledSources {
+    fn default() -> Self {
+        Self { spotify: true, deezer: true, applemusic: true, youtubemusic: true }
+    }
+}
+
+impl EnabledSources {
+    pub fn as_array(&self) -> [bool; 4] {
+        [self.spotify, self.deezer, self.applemusic, self.youtubemusic]
+    }
+    /// `index` in list order; out of range is ignored.
+    pub fn set(&mut self, index: usize, enabled: bool) {
+        let slot = match index {
+            0 => &mut self.spotify,
+            1 => &mut self.deezer,
+            2 => &mut self.applemusic,
+            3 => &mut self.youtubemusic,
+            _ => return,
+        };
+        *slot = enabled;
     }
 }
 
@@ -246,6 +408,16 @@ impl Default for WindowSettings {
     }
 }
 
+impl WindowSettings {
+    pub fn set_size_scale(&mut self, v: f64) -> Result<()> {
+        self.size_scale = clamped(v, SIZE_SCALE_RANGE)?;
+        Ok(())
+    }
+    pub fn set_hide_on_pause_delay(&mut self, seconds: u32) {
+        self.hide_on_pause_delay_seconds = seconds.min(HIDE_ON_PAUSE_DELAY_MAX);
+    }
+}
+
 fn settings_path() -> Result<PathBuf> {
     let dir = dirs::config_dir()
         .ok_or_else(|| Error::Settings("config dir not found".into()))?
@@ -283,6 +455,14 @@ pub fn load() -> Settings {
 /// The closure runs while the settings mutex is held: it must not call
 /// `settings::load()` or `settings::update()` (non-reentrant, would deadlock).
 pub fn update(f: impl FnOnce(&mut Settings)) -> Result<()> {
+    try_update(|s| {
+        f(s);
+        Ok(())
+    })
+}
+
+/// `update` for validating setters: an `Err` from `f` writes nothing.
+pub fn try_update(f: impl FnOnce(&mut Settings) -> Result<()>) -> Result<()> {
     update_at(&settings_path()?, cache(), f)
 }
 
@@ -299,7 +479,7 @@ fn load_cached(path: &Path, cache: &Mutex<Option<Settings>>) -> Result<Settings>
 fn update_at(
     path: &Path,
     cache: &Mutex<Option<Settings>>,
-    f: impl FnOnce(&mut Settings),
+    f: impl FnOnce(&mut Settings) -> Result<()>,
 ) -> Result<()> {
     // One guard held across read-modify-write so concurrent updates can't be lost.
     let mut guard = cache.lock().expect("settings cache lock poisoned");
@@ -307,7 +487,7 @@ fn update_at(
         Some(s) => s.clone(),
         None => load_from_path(path)?,
     };
-    f(&mut settings);
+    f(&mut settings)?;
     save_to_path(path, &settings)?;
     *guard = Some(settings);
     Ok(())
@@ -437,6 +617,121 @@ mod tests {
     }
 
     #[test]
+    fn legacy_file_without_sources_loads_with_defaults() {
+        let path = temp_path("no-sources.json");
+        fs::write(&path, r#"{"schema_version":1,"appearance":{"player_layout":"boxy"}}"#).unwrap();
+        let s = load_from_path(&path).unwrap();
+        assert_eq!(s.sources.enabled.as_array(), [true; 4]);
+        assert_eq!(s.sources.priority, "latest_started");
+        assert_eq!(s.appearance.funky_mode_style, "neon");
+        assert!(!s.appearance.funky_mode_tempo_indicator);
+        assert_eq!(s.appearance.player_layout, "boxy");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn partial_sources_keep_defaults_for_missing_apps() {
+        let s: Settings = serde_json::from_str(r#"{"sources":{"enabled":{"deezer":false}}}"#).unwrap();
+        assert_eq!(s.sources.enabled.as_array(), [true, false, true, true]);
+        assert_eq!(s.sources.priority, "latest_started");
+    }
+
+    #[test]
+    fn numeric_setters_clamp_to_their_ranges() {
+        let mut a = AppearanceSettings::default();
+        a.set_funky_intensity(99.0).unwrap();
+        assert_eq!(a.funky_mode_intensity, 2.0);
+        a.set_funky_intensity(0.0).unwrap();
+        assert_eq!(a.funky_mode_intensity, 0.4);
+        a.set_funky_speed(99.0).unwrap();
+        assert_eq!(a.funky_mode_speed, 2.5);
+        a.set_funky_beat_emphasis(99.0).unwrap();
+        assert_eq!(a.funky_mode_beat_emphasis, 3.0);
+        a.set_opacity(5.0).unwrap();
+        assert_eq!(a.opacity, 1.0);
+        a.set_opacity(0.0).unwrap();
+        assert_eq!(a.opacity, 0.2);
+        let mut w = WindowSettings::default();
+        w.set_size_scale(99.0).unwrap();
+        assert_eq!(w.size_scale, 1.75);
+        w.set_size_scale(0.1).unwrap();
+        assert_eq!(w.size_scale, 0.75);
+        w.set_hide_on_pause_delay(99_999);
+        assert_eq!(w.hide_on_pause_delay_seconds, 3600);
+    }
+
+    #[test]
+    fn non_finite_numbers_are_rejected_and_not_stored() {
+        let mut a = AppearanceSettings::default();
+        assert!(a.set_funky_speed(f32::NAN).is_err());
+        assert!(a.set_opacity(f32::INFINITY).is_err());
+        assert_eq!(a.funky_mode_speed, 1.0);
+        assert_eq!(a.opacity, 0.96);
+        let mut w = WindowSettings::default();
+        assert!(w.set_size_scale(f64::NAN).is_err());
+        assert_eq!(w.size_scale, 1.0);
+    }
+
+    #[test]
+    fn enum_setters_reject_unknown_values() {
+        let mut a = AppearanceSettings::default();
+        assert!(a.set_player_layout("not-a-layout").is_err());
+        assert!(a.set_player_layout("Statut").is_err()); // display name, not the id
+        a.set_player_layout("discord").unwrap();
+        assert!(a.set_cover_shape("triangle").is_err());
+        a.set_cover_shape("vinyl").unwrap();
+        assert!(a.set_theme_mode("sepia").is_err());
+        a.set_theme_mode("light").unwrap();
+        assert!(a.set_funky_color_source("audio-reactive").is_err());
+        a.set_funky_color_source("solid").unwrap();
+        assert!(a.set_funky_style("laser").is_err());
+        a.set_funky_style("led").unwrap();
+        assert_eq!(
+            (a.player_layout.as_str(), a.cover_shape.as_str(), a.theme_mode.as_str()),
+            ("discord", "vinyl", "light")
+        );
+        assert_eq!((a.funky_mode_color_source.as_str(), a.funky_mode_style.as_str()), ("solid", "led"));
+        let mut s = Sources::default();
+        assert!(s.set_priority("random").is_err());
+        s.set_priority("list_order").unwrap();
+        assert_eq!(s.priority, "list_order");
+    }
+
+    #[test]
+    fn colour_setters_accept_only_3_or_6_digit_hex() {
+        let mut a = AppearanceSettings::default();
+        for bad in ["red", "#ff00", "javascript:alert(1)", "#ggg", "#ééé", "#1234567"] {
+            assert!(a.set_tint_color(bad).is_err(), "{bad}");
+            assert!(a.set_funky_custom_color(bad).is_err(), "{bad}");
+        }
+        assert_eq!(a.tint_color, "#E2A355");
+        a.set_tint_color("#fff").unwrap();
+        a.set_funky_custom_color("#1db954").unwrap();
+        assert_eq!((a.tint_color.as_str(), a.funky_mode_custom_color.as_str()), ("#fff", "#1db954"));
+    }
+
+    #[test]
+    fn source_toggles_map_to_list_order() {
+        let mut e = EnabledSources::default();
+        e.set(0, false);
+        e.set(3, false);
+        e.set(9, false); // out of range: ignored
+        assert_eq!(e.as_array(), [false, true, true, false]);
+        assert!(!e.spotify && !e.youtubemusic);
+    }
+
+    #[test]
+    fn rejected_try_update_writes_nothing() {
+        let path = temp_path("rejected.json");
+        let _ = fs::remove_file(&path);
+        let cache = Mutex::new(None);
+        let r = update_at(&path, &cache, |s| s.appearance.set_player_layout("nope"));
+        assert!(r.is_err());
+        assert!(!path.exists(), "nothing saved");
+        assert!(cache.lock().unwrap().is_none());
+    }
+
+    #[test]
     fn concurrent_updates_are_not_lost() {
         let path = temp_path("concurrent.json");
         let _ = fs::remove_file(&path);
@@ -444,12 +739,12 @@ mod tests {
         std::thread::scope(|sc| {
             sc.spawn(|| {
                 for _ in 0..100 {
-                    update_at(&path, &cache, |s| s.window.size_scale += 0.001).unwrap();
+                    update_at(&path, &cache, |s| Ok(s.window.size_scale += 0.001)).unwrap();
                 }
             });
             sc.spawn(|| {
                 for _ in 0..100 {
-                    update_at(&path, &cache, |s| s.window.hide_on_pause_delay_seconds += 1).unwrap();
+                    update_at(&path, &cache, |s| Ok(s.window.hide_on_pause_delay_seconds += 1)).unwrap();
                 }
             });
         });
@@ -464,7 +759,7 @@ mod tests {
         let path = temp_path("is-a-dir");
         fs::create_dir_all(&path).unwrap();
         let cache = Mutex::new(None);
-        assert!(update_at(&path, &cache, |s| s.window.locked = true).is_err());
+        assert!(update_at(&path, &cache, |s| Ok(s.window.locked = true)).is_err());
         assert!(path.is_dir(), "path must be untouched");
         assert!(load_cached(&path, &cache).is_err());
         assert!(cache.lock().unwrap().is_none(), "defaults must not be cached");
@@ -482,7 +777,7 @@ mod tests {
             // NotFound on this platform: acceptable, nothing may have been created
             assert!(!path.exists());
         }
-        let _ = update_at(&path, &cache, |s| s.window.locked = true);
+        let _ = update_at(&path, &cache, |s| Ok(s.window.locked = true));
         assert_eq!(fs::read_to_string(&parent).unwrap(), "x", "parent file untouched");
         let _ = fs::remove_file(&parent);
     }
