@@ -2,6 +2,7 @@ import { Theme, Tokens, Look, Now } from "theme.slint";
 import { CompactLayout } from "layouts/compact.slint";
 import { BoxyLayout } from "layouts/boxy.slint";
 import { GalleryLayout } from "layouts/gallery.slint";
+import { MinimalLayout } from "layouts/minimal.slint";
 
 export { Theme, Tokens, Look, Now }
 
@@ -76,6 +77,7 @@ export component WidgetWindow inherits Window {
         if root.layout == "compact": CompactLayout { }
         if root.layout == "boxy": BoxyLayout { }
         if root.layout == "gallery": GalleryLayout { }
+        if root.layout == "minimal": MinimalLayout { }
 
         if root.resizable && !root.locked: Rectangle {
             for corner in 4: ResizeHandle {

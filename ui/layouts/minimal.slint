@@ -1,0 +1,76 @@
+import { Theme, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+import { AlbumArt } from "../components/album_art.slint";
+import { Equalizer } from "../components/equalizer.slint";
+
+// Minimal preset, docs/design/presets.md § Minimal + reference/presets/minimal.html.
+// 300x54 capsule: progress is a ring around a round cover.
+export component MinimalLayout inherits Card {
+    radius: 27px;
+    HorizontalLayout {
+        padding: 6px;
+        padding-right: 18px;
+        spacing: 11px;
+        alignment: stretch;
+        Rectangle {
+            width: 42px;
+            height: 42px;
+            // Ring r 19.5, stroke 3: track, then the accent arc from 12 o'clock
+            // clockwise, length = progress x 2 pi r (round caps).
+            property <string> circle: "M 21 1.5 A 19.5 19.5 0 1 1 21 40.5 A 19.5 19.5 0 1 1 21 1.5";
+            Path {
+                // Path coordinates as-is (no fit-to-bounds).
+                fit: preserve;
+                commands: parent.circle;
+                stroke: Theme.track;
+                stroke-width: 3px;
+            }
+            // stroke-dash-array only takes literals, so the arc is built instead.
+            property <float> p: clamp(Now.progress, 0, 1);
+            if p > 0: Path {
+                // Path coordinates as-is (no fit-to-bounds).
+                fit: preserve;
+                commands: p >= 0.999 ? parent.circle : "M 21 1.5 A 19.5 19.5 0 " + (p > 0.5 ? "1" : "0") + " 1 " + (21 + 19.5 * sin(p * 360deg)) + " " + (21 - 19.5 * cos(p * 360deg));
+                stroke: Theme.accent;
+                stroke-width: 3px;
+                stroke-line-cap: round;
+            }
+            if Look.cover-shape != "none": AlbumArt {
+                x: 5px;
+                y: 5px;
+                size: 32px;
+                radius: 16px;
+            }
+        }
+        // Title (600) + " · artist" (fg2) on one elided line.
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            Text {
+                horizontal-stretch: 1;
+                max-width: self.preferred-width;
+                vertical-alignment: center;
+                text: Now.title;
+                font-size: 13px;
+                font-weight: 600;
+                color: Theme.fg;
+                overflow: elide;
+            }
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: " · " + Now.artist;
+                font-size: 13px;
+                color: Theme.fg2;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Equalizer {
+                active: Now.playing;
+                heights: [6px, 12px, 8px];
+                box-height: 12px;
+            }
+        }
+    }
+}

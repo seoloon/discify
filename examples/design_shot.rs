@@ -1,7 +1,7 @@
 //! Renders a preset with the design demo data (docs/design/README.md) to
 //! `<out>/mine-<layout>-<sombre|clair|magic>[-<extra>].png`, for side-by-side
 //! checks against docs/design/reference/presets/<layout>-*.png:
-//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|canvas|vinyl|none|glow|blur]`
+//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|long|canvas|vinyl|none|glow|blur]`
 use discify::layouts;
 use discify::ui::{Look, Now, Theme, WidgetWindow};
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
@@ -40,8 +40,9 @@ fn main() {
     ui.set_base_height(h as f32);
     let cover = cover_buffer();
     let now = ui.global::<Now>();
-    now.set_title("Neon Tide".into());
-    now.set_artist("Lumen Park".into());
+    let long = extra == "long";
+    now.set_title(if long { "Neon Tide (Extended Midnight Version) - Remastered 2026" } else { "Neon Tide" }.into());
+    now.set_artist(if long { "Lumen Park, The Quiet Orchestra & Friends" } else { "Lumen Park" }.into());
     now.set_position_text("1:47".into());
     now.set_duration_text("3:52".into());
     now.set_progress(0.46);
