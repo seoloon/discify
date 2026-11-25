@@ -27,8 +27,12 @@ use crate::error::Result;
 enum Msg {
     Sessions,
     Refresh,
+    /// One-shot: drop the cached cover and read the thumbnail again.
+    RecheckCover,
     Cmd(Command),
 }
+
+const COVER_RECHECK_DELAY: Duration = Duration::from_millis(400);
 
 /// Inbox of the media thread; set once by `spawn`, used by `send` from any thread.
 static EVENTS: OnceLock<Sender<Msg>> = OnceLock::new();
@@ -65,6 +69,7 @@ fn run(tx: &Sender<Snapshot>, ev_tx: &Sender<Msg>, ev_rx: &Receiver<Msg>) -> Res
     manager.CurrentSessionChanged(&notify(ev_tx, Msg::Refresh))?;
     let mut state = State::default();
     let _ = ev_tx.send(Msg::Sessions);
+    let mut last: Option<Snapshot> = None;
     while let Ok(first) = ev_rx.recv() {
         // Coalesce event bursts into one rebuild.
         let (mut resubscribe, mut refresh) = (false, false);
@@ -72,17 +77,52 @@ fn run(tx: &Sender<Snapshot>, ev_tx: &Sender<Msg>, ev_rx: &Receiver<Msg>) -> Res
             match msg {
                 Msg::Sessions => (resubscribe, refresh) = (true, true),
                 Msg::Refresh => refresh = true,
+                Msg::RecheckCover => (state.cover, refresh) = (None, true),
                 Msg::Cmd(cmd) => state.command(cmd),
             }
         }
         if resubscribe {
             state.resubscribe(&manager, ev_tx);
         }
-        if refresh && tx.send(state.snapshot()).is_err() {
+        if !refresh {
+            continue;
+        }
+        let snapshot = state.snapshot();
+        if last.as_ref().is_some_and(|last| same_snapshot(last, &snapshot)) {
+            continue;
+        }
+        if tx.send(snapshot.clone()).is_err() {
             break;
         }
+        last = Some(snapshot);
     }
     Ok(())
+}
+
+/// True when `new` tells consumers nothing new: all fields equal and the position
+/// within 250 ms of where `prev` extrapolates to.
+fn same_snapshot(prev: &Snapshot, new: &Snapshot) -> bool {
+    let mut expected = prev.position;
+    if prev.playing {
+        expected += new.position_at.saturating_duration_since(prev.position_at);
+    }
+    prev.track == new.track
+        && prev.playing == new.playing
+        && prev.source == new.source
+        && prev.source_pid == new.source_pid
+        && expected.abs_diff(new.position) < Duration::from_millis(250)
+}
+
+fn schedule_cover_recheck() {
+    let spawned = std::thread::Builder::new().spawn(|| {
+        std::thread::sleep(COVER_RECHECK_DELAY);
+        if let Some(ev) = EVENTS.get() {
+            let _ = ev.send(Msg::RecheckCover);
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("media: cannot schedule cover recheck: {e}");
+    }
 }
 
 fn notify<S: RuntimeType + 'static, A: RuntimeType + 'static>(ev: &Sender<Msg>, msg: Msg) -> TypedEventHandler<S, A> {
@@ -144,21 +184,19 @@ impl State {
     fn snapshot(&mut self) -> Snapshot {
         let now = Instant::now();
         let mut props = Vec::with_capacity(self.subs.len());
-        let candidates: Vec<Candidate> = self
-            .subs
-            .iter()
-            .map(|sub| {
-                let playing = sub.session.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == Status::Playing);
-                let p = sub.session.TryGetMediaPropertiesAsync().and_then(|op| op.join()).ok();
-                let has_track = p.as_ref().and_then(|p| p.Title().ok()).is_some_and(|t| !t.is_empty());
-                props.push(p);
-                let playing_since = if playing {
-                    Some(*self.playing_since.entry(sub.aumid.clone()).or_insert(now))
-                } else {
-                    self.playing_since.remove(&sub.aumid);
-                    None
-                };
-                Candidate { playing_since, has_track }
+        let mut playing = Vec::with_capacity(self.subs.len());
+        for sub in &self.subs {
+            let is_playing = sub.session.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == Status::Playing);
+            playing.push((sub.aumid.clone(), is_playing));
+            props.push(sub.session.TryGetMediaPropertiesAsync().and_then(|op| op.join()).ok());
+        }
+        let since = update_playing_since(&mut self.playing_since, &playing, now);
+        let candidates: Vec<Candidate> = since
+            .into_iter()
+            .zip(&props)
+            .map(|(playing_since, p)| Candidate {
+                playing_since,
+                has_track: p.as_ref().and_then(|p| p.Title().ok()).is_some_and(|t| !t.is_empty()),
             })
             .collect();
         let previous = self.selected.as_ref().and_then(|a| self.subs.iter().position(|s| &s.aumid == a));
@@ -192,13 +230,12 @@ impl State {
         let cover = match &self.cover {
             Some((k, bytes)) if *k == key => Some(bytes.clone()),
             _ => {
-                let bytes = read_cover(props).ok();
+                let bytes = read_cover(props).ok().filter(|b| !b.is_empty());
                 if let Some(bytes) = &bytes {
-                    // Players can announce a new track before swapping its thumbnail: an identical
-                    // cover on a different album is likely stale, so don't cache it (re-read next event).
-                    if self.cover.as_ref().is_none_or(|(k, old)| k[2] == album || old != bytes) {
-                        self.cover = Some((key, bytes.clone()));
+                    if cover_looks_stale(self.cover.as_ref(), &key, bytes) {
+                        schedule_cover_recheck();
                     }
+                    self.cover = Some((key, bytes.clone()));
                 }
                 bytes
             }
@@ -216,7 +253,7 @@ impl State {
             Command::Pause => s.TryPauseAsync(),
             Command::Next => s.TrySkipNextAsync(),
             Command::Previous => s.TrySkipPreviousAsync(),
-            Command::Seek(to) => s.TryChangePlaybackPositionAsync((to.as_nanos() / 100) as i64),
+            Command::Seek(to) => s.TryChangePlaybackPositionAsync(i64::try_from(to.as_nanos() / 100).unwrap_or(i64::MAX)),
         };
         match op.and_then(|op| op.join()) {
             Ok(true) => {}
@@ -239,11 +276,11 @@ fn read_cover(props: &Props) -> Result<Vec<u8>> {
 /// (position, duration); position is extrapolated to now from `LastUpdatedTime` while playing.
 fn timeline(tl: &Timeline, playing: bool) -> (Duration, Duration) {
     let ticks = |t: windows::core::Result<windows::Foundation::TimeSpan>| t.map_or(0, |t| t.Duration);
-    let duration = (ticks(tl.EndTime()) - ticks(tl.StartTime())).max(0);
+    let duration = ticks(tl.EndTime()).saturating_sub(ticks(tl.StartTime())).max(0);
     let mut position = ticks(tl.Position());
     let updated = tl.LastUpdatedTime().map_or(0, |d| d.UniversalTime);
     if playing && updated > 0 {
-        position += (now_ticks() - updated).max(0);
+        position = position.saturating_add(now_ticks().saturating_sub(updated).max(0));
     }
     if duration > 0 {
         position = position.min(duration);
@@ -252,14 +289,31 @@ fn timeline(tl: &Timeline, playing: bool) -> (Duration, Duration) {
 }
 
 fn from_ticks(ticks: i64) -> Duration {
-    Duration::from_nanos(ticks.max(0) as u64 * 100)
+    Duration::from_nanos((ticks.max(0) as u64).saturating_mul(100))
 }
 
 /// Now as a WinRT DateTime: 100 ns ticks since 1601-01-01.
 fn now_ticks() -> i64 {
     const UNIX_EPOCH_TICKS: i64 = 116_444_736_000_000_000;
     let since_unix = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    (since_unix.as_nanos() / 100) as i64 + UNIX_EPOCH_TICKS
+    i64::try_from(since_unix.as_nanos() / 100).unwrap_or(i64::MAX).saturating_add(UNIX_EPOCH_TICKS)
+}
+
+/// Players can announce the next track before swapping its thumbnail. Identical bytes on a
+/// different album look stale, so the caller re-reads once after a delay. Shared album art is
+/// still expected within one album.
+fn cover_looks_stale(prev: Option<&([String; 3], Vec<u8>)>, key: &[String; 3], bytes: &[u8]) -> bool {
+    prev.is_some_and(|(k, b)| k[2] != key[2] && b == bytes)
+}
+
+/// Returns when each session (aumid, playing) started playing. Paused and vanished sessions
+/// are forgotten, so a relaunched or resumed player gets a fresh timestamp.
+fn update_playing_since(since: &mut HashMap<String, Instant>, sessions: &[(String, bool)], now: Instant) -> Vec<Option<Instant>> {
+    since.retain(|a, _| sessions.iter().any(|(s, playing)| s == a && *playing));
+    sessions
+        .iter()
+        .map(|(aumid, playing)| playing.then(|| *since.entry(aumid.clone()).or_insert(now)))
+        .collect()
 }
 
 /// Root process of the player (its parent is not another instance of the same exe).
@@ -331,6 +385,62 @@ mod tests {
         assert_eq!(pick_session(&cands, Some(0)), Some(0));
         assert_eq!(pick_session(&cands, Some(2)), Some(1));
         assert_eq!(pick_session(&cands, None), Some(1));
+    }
+
+    #[test]
+    fn relaunched_player_counts_as_most_recently_playing() {
+        let mut since = HashMap::new();
+        let t = Instant::now();
+        let s = |a: &str, p: bool| (a.to_string(), p);
+        update_playing_since(&mut since, &[s("A", true)], t);
+        update_playing_since(&mut since, &[s("B", true)], t + Duration::from_secs(1)); // A vanished
+        let now = update_playing_since(&mut since, &[s("A", true), s("B", true)], t + Duration::from_secs(2));
+        let cands = [c(now[0], true), c(now[1], true)];
+        assert_eq!(pick_session(&cands, Some(1)), Some(0));
+    }
+
+    #[test]
+    fn pausing_resets_playing_since() {
+        let mut since = HashMap::new();
+        let t = Instant::now();
+        update_playing_since(&mut since, &[("A".into(), true)], t);
+        assert_eq!(update_playing_since(&mut since, &[("A".into(), false)], t), [None]);
+        let later = t + Duration::from_secs(3);
+        assert_eq!(update_playing_since(&mut since, &[("A".into(), true)], later), [Some(later)]);
+    }
+
+    #[test]
+    fn cover_is_suspect_only_when_bytes_repeat_across_albums() {
+        let key = |t: &str, al: &str| [t.to_string(), "artist".to_string(), al.to_string()];
+        let prev = (key("one", "X"), vec![1, 2, 3]);
+        assert!(cover_looks_stale(Some(&prev), &key("two", "Y"), &[1, 2, 3]));
+        assert!(!cover_looks_stale(Some(&prev), &key("two", "X"), &[1, 2, 3])); // same album shares art
+        assert!(!cover_looks_stale(Some(&prev), &key("two", "Y"), &[9]));
+        assert!(!cover_looks_stale(None, &key("two", "Y"), &[1, 2, 3]));
+    }
+
+    fn snap(playing: bool, position_ms: u64, at: Instant) -> Snapshot {
+        let track = Track { title: "t".into(), artist: "a".into(), album: "al".into(), cover: Some(vec![1]), duration: Duration::from_secs(200) };
+        Snapshot { track: Some(track), playing, position: Duration::from_millis(position_ms), position_at: at, source_pid: Some(1), source: Some(Source::Spotify) }
+    }
+
+    #[test]
+    fn duplicate_snapshots_are_detected_against_extrapolated_position() {
+        let t = Instant::now();
+        let later = t + Duration::from_secs(2);
+        assert!(same_snapshot(&snap(true, 1000, t), &snap(true, 3100, later)));
+        assert!(!same_snapshot(&snap(true, 1000, t), &snap(true, 1000, later))); // seek back
+        assert!(same_snapshot(&snap(false, 1000, t), &snap(false, 1100, later)));
+        assert!(!same_snapshot(&snap(false, 1000, t), &snap(true, 1000, later)));
+        let mut other_cover = snap(false, 1000, later);
+        other_cover.track.as_mut().unwrap().cover = Some(vec![2]);
+        assert!(!same_snapshot(&snap(false, 1000, t), &other_cover));
+    }
+
+    #[test]
+    fn tick_conversion_saturates() {
+        assert_eq!(from_ticks(-5), Duration::ZERO);
+        assert_eq!(from_ticks(i64::MAX), Duration::from_nanos(u64::MAX));
     }
 
     #[test]
