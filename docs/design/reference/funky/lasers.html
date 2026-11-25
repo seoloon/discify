@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- Référence visuelle exportée du canvas Claude Design « Discify — presets & branding ».
+     Source : Funky-Lasers.dc.html {"etat":"anime"}
+     Ne pas éditer à la main : la spec qui fait foi est dans docs/design/*.md -->
+<html lang="fr"><head>
+<meta charset="utf-8">
+<title>Funky Mode — lasers et projecteurs</title>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.fk-ring{position:absolute;inset:8px;border-radius:22px;padding:3px;background:conic-gradient(from 40deg,#FFB86B,#E0457B 28%,#8B5CF6 52%,#E0457B 76%,#FFB86B);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.75}
+.fk-spot{position:absolute;top:-10px;width:520px;height:860px;margin-left:-260px;clip-path:polygon(47% 0,53% 0,100% 100%,0 100%);filter:blur(16px);mix-blend-mode:screen;transform-origin:50% 0;animation:fk-swing 3.87s ease-in-out infinite alternate}
+.fk-fan{position:absolute;width:0;height:0;animation:fk-fan 7.74s ease-in-out infinite alternate}
+.fk-beam{position:absolute;left:0;top:-1px;width:1500px;height:2px;transform-origin:0 50%;mix-blend-mode:screen}
+@keyframes fk-swing{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+@keyframes fk-fan{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+.fk-fige .fk-spot,.fk-fige .fk-fan{animation:none}
+@media (prefers-reduced-motion: reduce){.fk-spot,.fk-fan{animation:none}}
+</style>
+</head>
+<body style="margin: 0px; padding: 20px; background: transparent;">
+
+
+<div class="fk-anime" style="position: relative; width: 1600px; height: 900px; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 72% 18%, #2B2150 0%, rgba(43,33,80,0) 100%), radial-gradient(ellipse 55% 50% at 18% 92%, #1B2A44 0%, rgba(27,42,68,0) 100%), #0C0B12; color: #F2F2F5; font-family: Inter, system-ui, sans-serif">
+
+  <div aria-hidden="true" style="position: absolute; left: 260px; top: 160px; width: 820px; height: 500px; border-radius: 10px; background: #17161D; box-shadow: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.06); padding: 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+    <span style="width: 40%; height: 18px; border-radius: 5px; background: rgba(255,255,255,0.16)"></span>
+    <span style="width: 82%; height: 9px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+    <span style="width: 70%; height: 9px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+    <span style="flex: 1; border-radius: 8px; background: rgba(255,255,255,0.04); margin-top: 10px"></span>
+  </div>
+
+  <div style="position: absolute; left: 1200px; top: 712px; width: 360px; height: 110px; box-sizing: border-box; padding: 14px; display: flex; align-items: center; gap: 14px; border-radius: 18px; background: #2A1E45; box-shadow: 0 16px 40px rgba(0,0,0,0.4)">
+    <div role="img" aria-label="Pochette d'album" style="width: 82px; height: 82px; flex-shrink: 0; border-radius: 12px; background: radial-gradient(circle at 28% 30%, #FFB86B 0%, rgba(255,184,107,0) 46%), radial-gradient(circle at 78% 72%, #E0457B 0%, rgba(224,69,123,0) 56%), linear-gradient(140deg, #3B2470 0%, #12355B 100%)"></div>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 15px; font-weight: 600">Neon Tide</span><span style="font-size: 13px; color: rgba(255,255,255,0.7)">Lumen Park</span></div>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 48px; background: rgba(16,16,22,0.94); border-top: 1px solid rgba(255,255,255,0.06)"></div>
+
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+    <div class="fk-spot" style="left: 380px; background: linear-gradient(180deg, rgba(139,92,246,0.55) 0%, rgba(139,92,246,0) 82%); animation-delay: 0s"></div>
+    <div class="fk-spot" style="left: 800px; background: linear-gradient(180deg, rgba(224,69,123,0.45) 0%, rgba(224,69,123,0) 80%); animation-delay: -1.935s"></div>
+    <div class="fk-spot" style="left: 1220px; background: linear-gradient(180deg, rgba(139,92,246,0.55) 0%, rgba(139,92,246,0) 82%); animation-delay: -0.968s"></div>
+
+    <div class="fk-fan" style="left: 14px; top: 886px">
+      <span class="fk-beam" style="transform: rotate(-18deg); background: linear-gradient(90deg, #FFB86B 0%, rgba(255,184,107,0) 62%); box-shadow: 0 0 8px rgba(255,184,107,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-30deg); background: linear-gradient(90deg, #FFB86B 0%, rgba(255,184,107,0) 58%); box-shadow: 0 0 8px rgba(255,184,107,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-42deg); background: linear-gradient(90deg, #FFB86B 0%, rgba(255,184,107,0) 54%); box-shadow: 0 0 8px rgba(255,184,107,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-54deg); background: linear-gradient(90deg, #FFB86B 0%, rgba(255,184,107,0) 50%); box-shadow: 0 0 8px rgba(255,184,107,0.7)"></span>
+    </div>
+    <div class="fk-fan" style="left: 1586px; top: 886px; animation-delay: -3.87s">
+      <span class="fk-beam" style="transform: rotate(-162deg); background: linear-gradient(90deg, #E0457B 0%, rgba(224,69,123,0) 62%); box-shadow: 0 0 8px rgba(224,69,123,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-150deg); background: linear-gradient(90deg, #E0457B 0%, rgba(224,69,123,0) 58%); box-shadow: 0 0 8px rgba(224,69,123,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-138deg); background: linear-gradient(90deg, #E0457B 0%, rgba(224,69,123,0) 54%); box-shadow: 0 0 8px rgba(224,69,123,0.7)"></span>
+      <span class="fk-beam" style="transform: rotate(-126deg); background: linear-gradient(90deg, #E0457B 0%, rgba(224,69,123,0) 50%); box-shadow: 0 0 8px rgba(224,69,123,0.7)"></span>
+    </div>
+    <div class="fk-ring"></div>
+  </div>
+
+  <div style="position: absolute; left: 50%; top: 30px; transform: translateX(-50%); height: 32px; box-sizing: border-box; padding: 0 14px; display: flex; align-items: center; gap: 12px; border-radius: 16px; background: rgba(12,12,16,0.78); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em">
+    <span style="color: #FFB86B; font-weight: 700">FUNKY · SCÈNE</span>
+    <span style="color: rgba(242,242,245,0.72)">3 projecteurs en haut · 2 éventails laser en bas</span>
+  </div>
+</div>
+
+
+
+
+</body></html>

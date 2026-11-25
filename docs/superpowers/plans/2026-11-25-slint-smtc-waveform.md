@@ -16,9 +16,9 @@
 - Settings file stays `%APPDATA%\com.seoloon.discify\settings.json`, same JSON field names (`appearance.player_layout`, `window.size_scale`, ...); an existing file must load unchanged. `spotify_client_id` is ignored if present.
 - Shortcuts unchanged: `Ctrl+Alt+D` toggle widget, `Ctrl+Alt+F` toggle Funky Mode.
 - Allowed sources (AUMID substring, case-insensitive): `spotify`, `deezer`, `applemusic`, `youtubemusic` (YouTube Music desktop app). Any other SMTC session is ignored.
-- Layout window sizes, slider ranges (`FUNKY_*_RANGE`, `SIZE_SCALE_RANGE = (0.75, 1.75)`), defaults and French UI strings are copied from `legacy/` verbatim.
-- Visual parity is judged by running the legacy build (`git worktree add ../discify-legacy master`) next to the new one, same track, same settings.
-- Idle RAM of the new build must be below the legacy build (measured in Task 4 and Task 9).
+- Layout window sizes (seven original presets unchanged), slider ranges (`FUNKY_*_RANGE`, `SIZE_SCALE_RANGE = (0.75, 1.75)`) and defaults stay as in `legacy/`; UI copy follows `docs/design` (French).
+- Visual source of truth is `docs/design/` (README.md first; HTML in `reference/` is authoritative; tokens via `docs/design/tokens.slint`, fonts in `assets/fonts`, brand in `assets/brand`). `legacy/` is the reference for BEHAVIOUR only. [NOUVEAU] items are approved by the user and in scope (Tasks 6, 7, 9). Widget runs on the Slint software renderer (5.5 MB idle).
+- Idle RAM of the new build must be below the legacy build (measured in Task 4 and Task 10).
 - Commit after each task; branch `slint`.
 
 ## Review Focus
@@ -99,66 +99,84 @@
 
 **Files:**
 - Create: `ui/layouts/{boxy,gallery,minimal,macos,shell,discord}.slint`, `src/cover_fx.rs`, `src/layouts.rs`
-- Modify: `ui/widget.slint`, `src/widget_window.rs`
-- Source: matching `legacy/src/features/appearance/layouts/*.svelte`, `BlurBackdrop.svelte`, `EqualizerBars.svelte`, `layouts.ts`, `applyAppearance.ts`
+- Modify: `ui/widget.slint`, `src/widget_window.rs`, `src/settings.rs` (default `tint_color` already `#E2A355`)
+- Visual source: `docs/design/presets.md` + `docs/design/reference/presets/<id>.html` (HTML is authoritative) + PNGs; behaviour source: `legacy/src/features/appearance/{AlbumArt,BlurBackdrop}.svelte`, `layouts.ts`, `applyAppearance.ts`
 
 **Interfaces:**
-- Produces: `cover_fx::blurred(&[u8]) -> Option<slint::Image>` (pre-blurred backdrop, computed once per track off the UI thread); `layouts::window_size(id: &str) -> (f64, f64)` (values from `layouts.ts`, unknown id → compact); Slint `cover-shape` (`square | canvas | vinyl | none`), glow, `theme-mode`, `magic-colors`, `dynamic-background`, `tint-color`.
+- Produces: `cover_fx::blurred(&[u8]) -> Option<slint::Image>`; `layouts::window_size(id: &str) -> (f64, f64)` (sizes from `layouts.ts`; unknown id → compact); layout ids unchanged (`compact boxy gallery minimal macos shell discord`); the `discord` preset is displayed as "Statut". Slint `cover-shape` (`square | canvas | vinyl | none`), glow, theme (`sombre | clair | magic`).
 
 - [ ] **Step 1:** Test `window_size` for all seven ids (e.g. `"minimal" == (300.0, 54.0)`) and the fallback. Implement.
-- [ ] **Step 2:** One layout at a time (commit each): build, compare side-by-side with legacy on the same track, fix until indistinguishable. Equalizer bars keep their legacy animation until Task 8.
-- [ ] **Step 3:** Cover shapes (vinyl rotates only while playing), glow, blur backdrop, magic colours / dynamic background, theme/tint, opacity. Test `blurred` returns `None` on garbage bytes and doesn't panic on a 1×1 image.
-- [ ] **Step 4:** Corner-drag uniform resize bounded by `SIZE_SCALE_RANGE`, gated by `resizable`; persists `size_scale`.
+- [ ] **Step 2:** One layout at a time (commit each), built from `docs/design` with tokens/fonts only; compare via the `examples/design_shot` helper from Task 4 against `reference/presets/<id>-{sombre,clair,magic}.png`.
+- [ ] **Step 3:** Cover shapes (vinyl rotates only while playing), glow, blur backdrop, magic colours/dynamic background. The widget uses the Slint **software renderer** (5.5 MB idle, chosen in Task 4): if a visual effect (glow/blur/shadow) is unavailable there, do it in Rust (pre-rendered images) rather than switching renderer. Test `blurred` returns `None` on garbage bytes and doesn't panic on a 1×1 image.
+- [ ] **Step 4:** Equalizer boxes keep the legacy animation until Task 8. Corner-drag uniform resize bounded by `SIZE_SCALE_RANGE`, gated by `resizable`, persisting `size_scale`.
 - [ ] **Step 5:** Commit.
 
-### Task 6: Settings window
+### Task 6: Settings window (4 sections incl. Sources)
 
 **Files:**
-- Create: `ui/settings.slint`, `ui/components/{toggle,slider,layout_thumbnail,cover_shape_thumbnail}.slint`, `src/settings_window.rs`
-- Source: `legacy/src/features/settings/*`, `appearance/CustomizationPanel.svelte`, `LayoutThumbnail.svelte`, `CoverShapeThumbnail.svelte`, `widget/WindowBehaviorPanel.svelte`
+- Create: `ui/settings.slint`, `ui/components/*` as `docs/design/reglages.md` lists, `src/settings_window.rs`
+- Modify: `src/settings.rs` (new `sources` settings + clamped setters), `src/media/*` (source policy)
+- Visual source: `docs/design/reglages.md` + `reference/settings/*.{html,png}`; behaviour source: `legacy/src/features/settings/*`, `widget/WindowBehaviorPanel.svelte`
 
 **Interfaces:**
-- Consumes: `settings::update`, `widget_window::*`.
-- Produces: `settings_window::show()` — created on demand and dropped on close (keeps idle RAM low); every control writes through `settings::update` and applies live. No Spotify/auth/devices panels.
+- Consumes: `settings::update`, `widget_window::*`, `media::Snapshot`.
+- Produces: `settings_window::show()` — created on demand, dropped on close; (Task 4 hides every window from the taskbar via a global hook: the settings window must opt back in); `settings::Sources { enabled: {spotify, deezer, applemusic, youtubemusic: bool} (default all true), priority: "latest_started" | "list_order" (default "latest_started") }` under `Settings.sources`; `media::set_policy(Policy { enabled: [bool; 4], priority: Priority })` applied live; `media::Snapshot` extended so the UI can show each app's status (`En lecture` / `Inactif` / `Non détecté` / `Ignorée`) — add a `media::SourceStatus` list as needed.
 
-- [ ] **Step 1:** Test that clamping holds: `settings::set_funky_intensity(99.0)` stores `2.0`; same for speed, beat emphasis and `size_scale`. Implement clamped setters in `settings.rs`.
-- [ ] **Step 2:** Port every control and French label from the legacy panels (layout picker with thumbnails, cover shape, glow/blur/magic/dynamic background, theme, tint, opacity, lock, click-through, resizable, hide-on-pause + delay, launch with session, all Funky settings).
-- [ ] **Step 3:** Compare with legacy settings window side by side; commit.
+- [ ] **Step 1:** Tests: clamping (`set_funky_intensity(99.0)` stores `2.0`, same for speed, beat emphasis, `size_scale`); `pick_session` honours `enabled` (a disabled app is never picked and is reported `Ignorée`) and `priority = list_order` (Spotify > Deezer > Apple Music > YouTube Music when several play); legacy settings file without `sources` loads with defaults.
+- [ ] **Step 2:** Sections Apparence, Funky Mode, Comportement, Sources, exactly per `reglages.md`: sidebar with "en cours" card (source app name via SMTC), toggles/sliders/segmented controls, `Ctrl+Alt+D/F` key caps, « Taille d'origine » (`size_scale = 1`), « Recharger le widget » (rebuilds the widget window and restarts the media thread). No auth/devices.
+- [ ] **Step 3:** Funky Mode section includes the Style (Néon / LED) and tempo-indicator controls from Task 7's settings (`funky_mode_style: "neon" | "led"` default `"neon"`, `funky_mode_tempo_indicator: bool` default false); add the fields to `AppearanceSettings` with serde defaults here.
+- [ ] **Step 4:** Compare each section against `reference/settings/<section>.png`; commit.
 
 ### Task 7: Funky Mode overlays
 
 **Files:**
 - Create: `ui/funky.slint`, `src/funky.rs`
-- Source: `legacy/src/funky/App.svelte`, `legacy/src-tauri/src/window/funky.rs`
+- Source: `docs/design/funky.md` + `reference/funky/*` (visual, incl. the NOUVEAU "LED" style and tempo indicator); behaviour/maths: `legacy/src/funky/App.svelte`, `legacy/src-tauri/src/window/funky.rs`
 
 **Interfaces:**
-- Produces: `funky::sync(enabled: bool)` creating/destroying one transparent, click-through, always-on-top, borderless window per monitor; pure fns `funky::beat_phase(t: f64, bpm: f64, speed: f32) -> (u32, f32)` and `funky::pulse(...)` (signatures fixed when porting the Svelte maths); per-track pseudo-BPM, beat-4 emphasis, strobe, "Brûle mes yeux" lasers/spotlights, colour sources `cover | random | solid`, exactly as legacy.
+- Produces: `funky::sync(enabled: bool)` creating/destroying one transparent, click-through, always-on-top, borderless window per monitor (same phase on all); pure fns for beat phase/pulse/strobe (signatures fixed when porting, reported by the implementer); colour sources `cover | random | solid`; style `neon | led`; optional tempo indicator.
 
-- [ ] **Step 1:** Port the pseudo-BPM and beat/pulse maths as pure functions with tests (beat index cycles 1–4, beat-4 multiplier applied only when `beat_emphasis_enabled`, strobe gives only on/off values, sliders clamped).
-- [ ] **Step 2:** Build the overlay rendering in Slint (edge glow, lasers as rotated rectangles). Compare with legacy on a real track.
-- [ ] **Step 3:** Toggle from tray, settings and `Ctrl+Alt+F` (tray checkbox stays in sync); unplugging a monitor mid-run must not crash. Commit.
+- [ ] **Step 1:** Port pseudo-BPM and beat/pulse maths as pure functions with tests (beat index cycles 1–4, beat-4 multiplier only when `beat_emphasis_enabled`, strobe gives only on/off values, sliders clamped, same phase for any monitor count).
+- [ ] **Step 2:** Rendering per `funky.md` (edge ring, conic gradient rotating one turn per 4 bars, halo, lasers/spotlights, LED style, tempo indicator). The widget is on the software renderer; for the overlays measure and choose per window whether a GPU renderer is needed for the 26 px halo blur, otherwise pre-render the ring/halo into images; overlays are created only while Funky Mode is on.
+- [ ] **Step 3:** Toggle from tray, settings and `Ctrl+Alt+F` (tray checkbox via `tray::set_funky_checked`). Unplugging a monitor mid-run must not crash. Compare with `reference/funky/*.png` and the animated `.html`. Commit.
 
 ### Task 8: Real waveform
 
 **Files:**
 - Create: `src/audio/mod.rs`, `src/audio/capture.rs`, `src/audio/analysis.rs`, `ui/components/waveform.slint`
+- Modify: layouts per the placement table in `docs/design/presets.md` § « Où brancher la waveform »
 
 **Interfaces:**
-- Consumes: `Snapshot.source_pid`.
-- Produces: `audio::spawn(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>)`; `Waveform { bands: [f32; 48], rms: f32 }` at ~60 Hz, values `0.0..=1.0`; `analysis::bands(samples: &[f32], sample_rate: u32) -> [f32; 48]` (Hann window, `rustfft`, log-spaced bands, smoothed attack/release).
+- Consumes: `Snapshot.source_pid` (root process of the app; capture uses INCLUDE_TARGET_PROCESS_TREE).
+- Produces: `audio::spawn(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>)`; `Waveform { bands: [f32; 48], rms: f32 }` at ~60 Hz, values `0.0..=1.0`; `analysis::bands(samples: &[f32], sample_rate: u32) -> [f32; 48]`; `ui/components/waveform.slint` `Waveform { bands: [float]; color: color; ... }`.
 
-- [ ] **Step 1:** Tests for `analysis::bands`: silence → all `0.0`; a full-scale 1 kHz sine → the band containing 1 kHz is the maximum and every other band is below half of it; output always within `0.0..=1.0`.
+- [ ] **Step 1:** Tests for `analysis::bands`: silence → all `0.0`; a full-scale 1 kHz sine → the band containing 1 kHz is the maximum and every other band is below half of it; output within `0.0..=1.0`; downmix helper `reduce(bands: &[f32; 48], n: usize) -> Vec<f32>` returns n averaged groups (4, 9, 3).
 - [ ] **Step 2:** Implement `analysis`; run the tests.
 - [ ] **Step 3:** `capture.rs`: `ActivateAudioInterfaceAsync` with `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`, `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`, event-driven, float32. Re-attach when the pid changes; on failure or no pid emit decaying zero bands, never panic.
 - [ ] **Step 4:** Capture runs only while the widget is visible and playing. Manual check: pausing the app flattens the waveform within ~200 ms; Chrome audio does not move it.
-- [ ] **Step 5:** Do NOT wire the waveform into the existing layouts (user ruling: only some presets of the upcoming Claude Design redesign will host it). Deliver the pipeline plus a reusable `Waveform` Slint component (`bands: [float]`, `color: color`) and expose `Waveform` data on `AppState`; the legacy equalizer animation and progress bars stay untouched. Show the component in a throwaway example only (`examples/waveform_demo.rs`) to prove it moves. Commit.
+- [ ] **Step 5:** Wire the waveform in place of the equalizer box (user-confirmed, per the design table): Compact, Gallery, macOS, Statut = 4 bands; Boxy = 9; Minimal = 3; Shell = none. Bar height `max(0.15, band) × box`. Commit.
 
-### Task 9: Remove legacy, docs, release
+### Task 9: Hardware presets (Platine, Cassette, Billet)
+
+**Files:**
+- Create: `ui/layouts/{turntable,cassette,ticket}.slint`
+- Modify: `src/layouts.rs`, `src/settings.rs`, `src/widget_window.rs`, `ui/settings.slint`
+- Source: `docs/design/presets-materiels.md` + `reference/hardware/*.{html,png}` (HTML authoritative, animated)
+
+**Interfaces:**
+- Produces: layout ids `turntable` (380×200), `cassette` (380×220), `ticket` (420×160); setting `appearance.finish: "aluminium" | "graphite"` (default `"aluminium"`), shown in the Apparence section only when a hardware preset is selected; hardware presets ignore light/dark and the user tint (accent fixed `#FF5A1F`); with `magic_colors` on, the cassette label and ticket paper take the cover palette; Cassette VU needles = waveform `rms`.
+
+- [ ] **Step 1:** Extend `layouts::window_size` tests (`turntable == (380.0, 200.0)`, `cassette == (380.0, 220.0)`, `ticket == (420.0, 160.0)`) and unknown-id fallback still compact; settings round-trip with `finish`.
+- [ ] **Step 2:** One preset at a time (commit each): build, compare against the `-aluminium` and `-graphite` PNGs at 46 % progress. Fonts IBM Plex Mono / Barlow Condensed from `assets/fonts`.
+- [ ] **Step 3:** Animations (disc, reels, needles) run only while playing and are disabled when Windows client-area animations are off (`SystemParametersInfo(SPI_GETCLIENTAREAANIMATION)`); idle CPU while paused must be ~0.
+- [ ] **Step 4:** Commit.
+
+### Task 10: Remove legacy, docs, release
 
 **Files:**
 - Delete: `legacy/`, `docs/SPOTIFY_SETUP.md`
-- Modify: `README.md`, `docs/BUILDING.md`, `docs/MANUAL_TESTING.md`
+- Modify: `README.md`, `docs/BUILDING.md`, `docs/MANUAL_TESTING.md`; ship `assets/fonts/OFL-*.txt` with the app; app/exe icon from `assets/brand/app-icon.ico`
 
-- [ ] **Step 1:** Rewrite `docs/MANUAL_TESTING.md` for the new app and run it end to end (each layout, each toggle, tray, shortcuts, Funky, restart persistence, off-screen position, source app closed/open, non-allowed app playing).
+- [ ] **Step 1:** Rewrite `docs/MANUAL_TESTING.md` for the new app and run it end to end (each of the 10 layouts in 3 themes, each toggle, tray, shortcuts, Funky styles, restart persistence, off-screen position, source app closed/open, non-allowed app playing, Sources toggles).
 - [ ] **Step 2:** Final idle/playing RAM and CPU comparison against the legacy release build; record in the README.
 - [ ] **Step 3:** `git rm -r legacy`, update docs, bump version to `0.3.0`, `cargo build --release`, commit.

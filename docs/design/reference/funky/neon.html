@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Référence visuelle exportée du canvas Claude Design « Discify — presets & branding ».
+     Source : Funky-Neon.dc.html {"etat":"anime","hud":true}
+     Ne pas éditer à la main : la spec qui fait foi est dans docs/design/*.md -->
+<html lang="fr"><head>
+<meta charset="utf-8">
+<title>Funky Mode — anneau néon</title>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+@property --fk-a{syntax:'<angle>';inherits:true;initial-value:0deg}
+.fk-ring{position:absolute;inset:8px;border-radius:22px;padding:4px;background:conic-gradient(from var(--fk-a),#FFB86B,#E0457B 28%,#8B5CF6 52%,#E0457B 76%,#FFB86B);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:fk-rot 7.74s linear infinite}
+.fk-ring.fk-thick{inset:4px;padding:12px;border-radius:26px}
+.fk-core{position:absolute;inset:9.5px;border-radius:20.5px;border:1px solid rgba(255,255,255,0.55)}
+.fk-bloom{position:absolute;inset:0;filter:blur(26px);animation:fk-bloom 1.935s ease-out infinite}
+.fk-strip{position:absolute;inset:0;animation:fk-strip 1.935s ease-out infinite}
+.fk-dot{animation:fk-dot 1.935s step-end infinite;opacity:.25}
+@keyframes fk-rot{to{--fk-a:360deg}}
+@keyframes fk-strip{0%{opacity:.95;filter:brightness(1.2)}12%{opacity:.5;filter:brightness(1)}25%{opacity:.95;filter:brightness(1.2)}37%{opacity:.5;filter:brightness(1)}50%{opacity:.95;filter:brightness(1.2)}62%{opacity:.5;filter:brightness(1)}75%{opacity:1;filter:brightness(1.75)}87%{opacity:.5;filter:brightness(1)}100%{opacity:.95;filter:brightness(1.2)}}
+@keyframes fk-bloom{0%{opacity:.5}12%{opacity:.12}25%{opacity:.5}37%{opacity:.12}50%{opacity:.5}62%{opacity:.12}75%{opacity:1}87%{opacity:.12}100%{opacity:.5}}
+@keyframes fk-dot{0%{opacity:1}25%{opacity:.25}}
+@keyframes fk-breathe{0%,100%{opacity:.6}50%{opacity:.9}}
+.fk-temps .fk-bloom,.fk-temps .fk-strip,.fk-accent .fk-bloom,.fk-accent .fk-strip,.fk-repos .fk-bloom,.fk-repos .fk-strip{animation:none}
+.fk-temps .fk-strip{opacity:.95;filter:brightness(1.2)}.fk-temps .fk-bloom{opacity:.5}
+.fk-accent .fk-strip{opacity:1;filter:brightness(1.75)}.fk-accent .fk-bloom{opacity:1}
+.fk-repos .fk-strip{opacity:.5}.fk-repos .fk-bloom{opacity:.12}
+@media (prefers-reduced-motion: reduce){.fk-ring{animation:none}.fk-bloom,.fk-strip{animation:fk-breathe 6s ease-in-out infinite}.fk-dot{animation:none}}
+</style>
+</head>
+<body style="margin: 0px; padding: 20px; background: transparent;">
+
+
+<div class="fk-anime" style="position: relative; width: 1600px; height: 900px; overflow: hidden; background: radial-gradient(ellipse 60% 55% at 72% 18%, #2B2150 0%, rgba(43,33,80,0) 100%), radial-gradient(ellipse 55% 50% at 18% 92%, #1B2A44 0%, rgba(27,42,68,0) 100%), #0C0B12; color: #F2F2F5; font-family: Inter, system-ui, sans-serif">
+
+  <div aria-hidden="true" style="position: absolute; left: 200px; top: 130px; width: 720px; height: 470px; border-radius: 10px; background: #17161D; box-shadow: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.06); overflow: hidden">
+    <div style="height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,0.06)">
+      <span style="width: 140px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.14)"></span>
+      <span style="display: flex; gap: 14px"><span style="width: 10px; height: 2px; margin-top: 4px; background: rgba(255,255,255,0.4)"></span><span style="width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid rgba(255,255,255,0.4)"></span><span style="width: 10px; height: 10px; box-sizing: border-box; border: 1.5px solid rgba(255,255,255,0.4); border-radius: 50%"></span></span>
+    </div>
+    <div style="padding: 28px; display: flex; flex-direction: column; gap: 14px">
+      <span style="width: 46%; height: 18px; border-radius: 5px; background: rgba(255,255,255,0.16)"></span>
+      <span style="width: 82%; height: 9px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+      <span style="width: 74%; height: 9px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+      <span style="width: 78%; height: 9px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px">
+        <span style="height: 150px; border-radius: 8px; background: rgba(255,255,255,0.05)"></span>
+        <span style="height: 150px; border-radius: 8px; background: rgba(255,255,255,0.05)"></span>
+        <span style="height: 150px; border-radius: 8px; background: rgba(255,255,255,0.05)"></span>
+      </div>
+    </div>
+  </div>
+  <div aria-hidden="true" style="position: absolute; left: 980px; top: 210px; width: 380px; height: 260px; border-radius: 10px; background: #17161D; box-shadow: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.06); padding: 22px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+    <span style="width: 40%; height: 14px; border-radius: 4px; background: rgba(255,255,255,0.14)"></span>
+    <span style="width: 90%; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+    <span style="width: 70%; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+    <span style="width: 84%; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.08)"></span>
+  </div>
+
+  <div style="position: absolute; left: 1200px; top: 712px; width: 360px; height: 110px; box-sizing: border-box; padding: 14px; display: flex; align-items: center; gap: 14px; border-radius: 18px; background: #2A1E45; box-shadow: 0 16px 40px rgba(0,0,0,0.4)">
+    <div role="img" aria-label="Pochette d'album" style="width: 82px; height: 82px; flex-shrink: 0; border-radius: 12px; background: radial-gradient(circle at 28% 30%, #FFB86B 0%, rgba(255,184,107,0) 46%), radial-gradient(circle at 78% 72%, #E0457B 0%, rgba(224,69,123,0) 56%), linear-gradient(140deg, #3B2470 0%, #12355B 100%)"></div>
+    <div style="flex: 1; min-width: 0; height: 82px; display: flex; flex-direction: column; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 3px; padding-top: 2px"><span style="font-size: 15px; font-weight: 600">Neon Tide</span><span style="font-size: 13px; color: rgba(255,255,255,0.7)">Lumen Park</span></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 4px; border-radius: 2px; background: rgba(255,255,255,0.16)"><div style="width: 46%; height: 100%; border-radius: 2px; background: #FFB86B"></div></div><div style="display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,0.7)"><span>1:47</span><span>3:52</span></div></div>
+    </div>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 48px; background: rgba(16,16,22,0.94); border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; justify-content: center; gap: 10px">
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: rgba(255,255,255,0.10)"></span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: rgba(255,255,255,0.10)"></span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: rgba(255,255,255,0.10)"></span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: rgba(255,255,255,0.10)"></span>
+    <span style="width: 30px; height: 30px; border-radius: 7px; background: rgba(255,255,255,0.10)"></span>
+  </div>
+
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+    <div class="fk-bloom"><div class="fk-ring fk-thick"></div></div>
+    <div class="fk-strip"><div class="fk-ring"></div><div class="fk-core"></div></div>
+  </div>
+
+  
+    <div style="position: absolute; left: 50%; top: 26px; transform: translateX(-50%); height: 32px; box-sizing: border-box; padding: 0 14px; display: flex; align-items: center; gap: 12px; border-radius: 16px; background: rgba(12,12,16,0.78); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.08em">
+      <span style="color: #FFB86B; font-weight: 700">FUNKY</span>
+      <span style="color: rgba(242,242,245,0.72)">124 BPM</span>
+      <span aria-hidden="true" style="display: flex; align-items: center; gap: 5px">
+        <span class="fk-dot" style="width: 6px; height: 6px; border-radius: 50%; background: #F2F2F5; animation-delay: 0s"></span>
+        <span class="fk-dot" style="width: 6px; height: 6px; border-radius: 50%; background: #F2F2F5; animation-delay: 0.484s"></span>
+        <span class="fk-dot" style="width: 6px; height: 6px; border-radius: 50%; background: #F2F2F5; animation-delay: 0.968s"></span>
+        <span class="fk-dot" style="width: 9px; height: 9px; border-radius: 50%; background: #FFB86B; animation-delay: 1.452s"></span>
+      </span>
+    </div>
+  
+</div>
+
+
+
+
+</body></html>

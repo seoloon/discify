@@ -1,0 +1,55 @@
+// Discify — design tokens (généré depuis docs/design/tokens.json, canvas Claude Design).
+// Proposition de départ pour ui/theme.slint : à importer, pas à recopier en dur dans les layouts.
+// Couleurs #RRGGBBAA. Le thème « magic » est un exemple : en vrai, bg = palette.dominant,
+// accent = palette.accent, fg/fg2 selon palette.is_dark (cf. legacy applyAppearance.ts).
+
+import "../../assets/fonts/Inter-Regular.ttf";
+import "../../assets/fonts/Inter-Medium.ttf";
+import "../../assets/fonts/Inter-SemiBold.ttf";
+import "../../assets/fonts/Inter-Bold.ttf";
+import "../../assets/fonts/SpaceGrotesk-Medium.ttf";
+import "../../assets/fonts/SpaceGrotesk-Bold.ttf";
+import "../../assets/fonts/JetBrainsMono-Medium.ttf";
+import "../../assets/fonts/JetBrainsMono-Bold.ttf";
+import "../../assets/fonts/IBMPlexMono-Medium.ttf";
+import "../../assets/fonts/IBMPlexMono-SemiBold.ttf";
+import "../../assets/fonts/BarlowCondensed-Bold.ttf";
+
+export struct WidgetTheme { bg: color, fg: color, fg2: color, surface: color, line: color, track: color }
+
+export global Tokens {
+    // Marque
+    out property <color> ink: #111116;
+    out property <color> night: #1C1A23;
+    out property <color> violet: #8B5CF6;
+    out property <color> violet-600: #7C3AED;
+    out property <color> lilac: #C4B5FD;
+    out property <color> amber: #E2A355;
+    out property <color> paper: #F5F3EF;
+    out property <color> accent-default: #E2A355;
+
+    // Widget (7 presets)
+    out property <WidgetTheme> dark: { bg: #141418, fg: #FFFFFF, fg2: #FFFFFFA3, surface: #FFFFFF12, line: #FFFFFF1A, track: #FFFFFF24 };
+    out property <WidgetTheme> light: { bg: #F5F5F7, fg: #141418, fg2: #1414189E, surface: #1414180D, line: #14141817, track: #1414181F };
+    out property <WidgetTheme> magic-example: { bg: #2A1E45, fg: #FFFFFF, fg2: #FFFFFFB2, surface: #FFFFFF17, line: #FFFFFF1F, track: #FFFFFF29 };
+
+    // Presets matériels [NOUVEAU]
+    out property <color> hw-accent: #FF5A1F;
+
+    // Fenêtre de réglages
+    out property <color> set-bg: #111116;
+    out property <color> set-sidebar: #16141C;
+    out property <color> set-card: #1C1A23;
+    out property <color> set-fg: #F2F2F5;
+    out property <color> set-fg2: #F2F2F5A3;
+    out property <color> set-divider: #FFFFFF0F;
+    out property <color> set-active: #7C3AED;
+    out property <color> set-switch-off: #FFFFFF29;
+
+    // Typo
+    out property <string> font-ui: "Inter";
+    out property <string> font-brand: "Space Grotesk";
+    out property <string> font-mono: "JetBrains Mono";
+    out property <string> font-hw-mono: "IBM Plex Mono";
+    out property <string> font-hw-display: "Barlow Condensed";
+}
