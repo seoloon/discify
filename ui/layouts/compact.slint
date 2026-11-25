@@ -1,0 +1,99 @@
+import { Theme, Tokens } from "../theme.slint";
+import { AlbumArt } from "../components/album_art.slint";
+import { Equalizer } from "../components/equalizer.slint";
+import { Marquee } from "../components/marquee.slint";
+import { ProgressBar } from "../components/progress.slint";
+
+// Compact preset, docs/design/presets.md § Compact + reference/presets/compact.html.
+// Fills the widget's content box (360x110 minus padding 14). No playback
+// controls: legacy did not render them in Compact either.
+export component CompactLayout {
+    in property <string> title;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <float> progress;
+    in property <bool> playing;
+    in property <string> position-text;
+    in property <string> duration-text;
+
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: stretch;
+        VerticalLayout {
+            alignment: center;
+            AlbumArt {
+                size: 82px;
+                radius: 12px;
+                source: root.cover;
+                has-image: root.has-cover;
+                drop-shadow-offset-y: 6px;
+                drop-shadow-blur: 18px;
+                drop-shadow-color: Tokens.cover-shadow;
+            }
+        }
+
+        // Text column: height 82, space-between.
+        VerticalLayout {
+            alignment: space-between;
+            horizontal-stretch: 1;
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    padding-top: 2px;
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    // line-height 1.25
+                    Marquee {
+                        height: 15px * 1.25;
+                        text: root.title;
+                        font-size: 15px;
+                        font-weight: 600;
+                        text-color: Theme.fg;
+                    }
+
+                    Marquee {
+                        height: 13px * 1.25;
+                        text: root.artist;
+                        font-size: 13px;
+                        text-color: Theme.fg2;
+                    }
+                }
+
+                VerticalLayout {
+                    padding-top: 4px;
+                    alignment: start;
+                    Equalizer {
+                        active: root.playing;
+                        heights: [7px, 14px, 9px, 12px];
+                        box-height: 14px;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                ProgressBar {
+                    progress: root.progress;
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: root.position-text;
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Theme.fg2;
+                    }
+
+                    Text {
+                        text: root.duration-text;
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Theme.fg2;
+                    }
+                }
+            }
+        }
+    }
+}

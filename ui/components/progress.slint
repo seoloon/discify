@@ -1,0 +1,18 @@
+import { Theme } from "../theme.slint";
+
+// Progress bar (docs/design/presets.md § Commun): `track` rail, `accent`
+// fill, rounded ends (radius = height / 2), no handle.
+export component ProgressBar inherits Rectangle {
+    in property <float> progress; // 0..1
+    height: 4px;
+    border-radius: self.height / 2;
+    clip: true;
+    background: Theme.track;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.progress, 0, 1);
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent;
+    }
+}

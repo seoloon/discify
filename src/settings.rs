@@ -122,7 +122,7 @@ fn default_theme_mode() -> String {
     "dark".to_string()
 }
 fn default_tint_color() -> String {
-    "#1db954".to_string()
+    "#E2A355".to_string()
 }
 fn default_opacity() -> f32 {
     0.96

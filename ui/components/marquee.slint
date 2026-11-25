@@ -1,0 +1,27 @@
+// Port of legacy `marqueeClip` + `discify-marquee` keyframes: text that fits is
+// elided; text that overflows scrolls to reveal its tail (6s ease-in-out loop:
+// hold 0-15%, slide 15-45%, hold 45-55%, slide back 55-85%, hold 85-100%).
+export component Marquee inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size;
+    in property <int> font-weight: 400;
+    in property <color> text-color;
+    property <length> overflow: label.preferred-width - self.width;
+    property <bool> overflowing: overflow > 1px;
+    property <float> t: overflowing ? mod(animation-tick() / 6000ms, 1) : 0;
+    property <float> k: t < 0.15 ? 0 : t < 0.45 ? (t - 0.15) / 0.3 : t < 0.55 ? 1 : t < 0.85 ? 1 - (t - 0.55) / 0.3 : 0;
+    clip: true;
+    height: label.preferred-height;
+    label := Text {
+        x: root.overflowing ? -(root.overflow + 12px) * (1 - cos(root.k * 180deg)) / 2 : 0;
+        width: root.overflowing ? self.preferred-width : root.width;
+        height: root.height;
+        vertical-alignment: center;
+        text: root.text;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        color: root.text-color;
+        overflow: elide;
+        wrap: no-wrap;
+    }
+}

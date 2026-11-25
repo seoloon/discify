@@ -1,0 +1,25 @@
+import { Theme } from "../theme.slint";
+
+// Cover (legacy AlbumArt.svelte behaviour, design sizes). Square shape only;
+// canvas/vinyl/none and glow come in Task 5.
+export component AlbumArt inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-image;
+    in property <length> size: 48px;
+    in property <length> radius: 6px;
+    width: size;
+    height: size;
+    border-radius: radius;
+    // Legacy `.art-placeholder` when there is no cover.
+    background: has-image ? transparent : Theme.surface;
+    Rectangle {
+        border-radius: root.radius;
+        clip: true;
+        if root.has-image: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.source;
+            image-fit: cover;
+        }
+    }
+}

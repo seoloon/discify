@@ -1,0 +1,374 @@
+//! The widget window: visibility (manual + hide-on-pause), drag, lock,
+//! click-through, position persistence. Port of legacy
+//! `window/{widget,position}.rs` and `spotify/playback.rs`'s hide-on-pause.
+use std::cell::{OnceCell, RefCell};
+use std::time::{Duration, Instant};
+
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
+
+use crate::settings::{self, SIZE_SCALE_RANGE};
+use crate::ui::WidgetWindow;
+use crate::{app, media, win32};
+
+/// Position is saved once the window has stopped moving for this long.
+const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+/// Legacy `REVEAL_ANIM`; must match the `animate` duration in widget.slint.
+const REVEAL_ANIM: Duration = Duration::from_millis(240);
+
+thread_local! {
+    static UI: OnceCell<WidgetWindow> = const { OnceCell::new() };
+    static AUTO_HIDE: RefCell<AutoHide> = RefCell::new(AutoHide::default());
+    static AUTO_HIDE_TIMER: Timer = Timer::default();
+    static FADE_TIMER: Timer = Timer::default();
+    static SAVE_TIMER: Timer = Timer::default();
+}
+
+pub(crate) fn with_ui<R>(f: impl FnOnce(&WidgetWindow) -> R) -> Option<R> {
+    UI.with(|ui| ui.get().map(f))
+}
+
+fn with_winit<R>(f: impl FnOnce(&winit::window::Window) -> R) -> Option<R> {
+    with_ui(|ui| ui.window().with_winit_window(f)).flatten()
+}
+
+/// Apply saved settings, wire callbacks and show the widget. Call once,
+/// before the event loop runs.
+pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
+    let s = settings::load();
+    ui.set_locked(s.window.locked);
+    ui.set_layout(s.appearance.player_layout.clone().into());
+    ui.set_scale(s.window.size_scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1) as f32);
+    if let Some(p) = s.window.position {
+        ui.window().set_position(PhysicalPosition::new(p.x, p.y));
+    }
+
+    ui.on_drag_started(|| {
+        if let Some(Err(e)) = with_winit(|w| w.drag_window()) {
+            eprintln!("widget: drag failed: {e}");
+        }
+    });
+    ui.on_play_pause(|| media::send(if app::is_playing() { media::Command::Pause } else { media::Command::Play }));
+    ui.on_next(|| media::send(media::Command::Next));
+    ui.on_previous(|| media::send(media::Command::Previous));
+    ui.on_seek(|fraction| {
+        if let Some(d) = app::duration() {
+            media::send(media::Command::Seek(d.mul_f32(fraction.clamp(0.0, 1.0))));
+        }
+    });
+
+    ui.show()?;
+    let weak = ui.as_weak();
+    slint::spawn_local(async move {
+        let Some(ui) = weak.upgrade() else { return };
+        let Ok(w) = ui.window().winit_window().await else {
+            eprintln!("widget: no winit window");
+            return;
+        };
+        win32::make_tool_window(&w);
+        if let Err(e) = w.set_cursor_hittest(!settings::load().window.click_through) {
+            eprintln!("widget: click-through failed: {e}");
+        }
+        keep_on_screen(&w);
+        ui.window().on_winit_window_event(|_, ev| {
+            if matches!(ev, winit::event::WindowEvent::Moved(_)) {
+                SAVE_TIMER.with(|t| t.start(TimerMode::SingleShot, SAVE_DEBOUNCE, save_position));
+            }
+            EventResult::Propagate
+        });
+    })
+    .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
+
+    UI.with(|cell| {
+        let _ = cell.set(ui);
+    });
+    Ok(())
+}
+
+/// Legacy `position::restore` fallback: if the saved spot lies on no
+/// connected monitor, centre the widget on the primary one.
+fn keep_on_screen(w: &winit::window::Window) {
+    let rect = |m: winit::monitor::MonitorHandle| (m.position().x, m.position().y, m.size().width, m.size().height);
+    let monitors: Vec<MonitorRect> = w.available_monitors().map(rect).collect();
+    let (Ok(pos), size) = (w.outer_position(), w.outer_size()) else { return };
+    let target = compute_restore_position(&monitors, w.primary_monitor().map(rect), pos.x, pos.y, size.width, size.height);
+    if target != (pos.x, pos.y) {
+        w.set_outer_position(winit::dpi::PhysicalPosition::new(target.0, target.1));
+    }
+}
+
+pub fn save_position() {
+    let Some(p) = with_ui(|ui| ui.window().position()) else { return };
+    if let Err(e) = settings::update(|s| s.window.position = Some(settings::WindowPosition { x: p.x, y: p.y })) {
+        eprintln!("widget: position not saved: {e}");
+    }
+}
+
+pub fn is_visible() -> bool {
+    with_ui(|ui| ui.window().is_visible()).unwrap_or(false)
+}
+
+/// Manual show (tray, hotkey).
+pub fn show() {
+    AUTO_HIDE.with_borrow_mut(|a| a.manual(Instant::now()));
+    reveal();
+    with_winit(|w| w.focus_window());
+    reevaluate_auto_hide();
+}
+
+/// Manual hide (tray, hotkey): instant, like legacy `window.hide()`.
+pub fn hide() {
+    AUTO_HIDE.with_borrow_mut(|a| a.manual(Instant::now()));
+    FADE_TIMER.with(Timer::stop);
+    with_ui(|ui| ui.hide());
+    app::visibility_changed();
+}
+
+pub fn toggle() {
+    if is_visible() { hide() } else { show() }
+}
+
+fn reveal() {
+    FADE_TIMER.with(Timer::stop);
+    with_ui(|ui| {
+        if let Err(e) = ui.show() {
+            eprintln!("widget: show failed: {e}");
+        }
+        ui.set_revealed(true);
+    });
+    app::visibility_changed();
+}
+
+/// Hide-on-pause exit: fade out, then hide the native window.
+fn fade_out() {
+    with_ui(|ui| ui.set_revealed(false));
+    FADE_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, REVEAL_ANIM, || {
+            with_ui(|ui| ui.hide());
+            app::visibility_changed();
+        })
+    });
+}
+
+pub fn set_locked(locked: bool) {
+    with_ui(|ui| ui.set_locked(locked));
+    if let Err(e) = settings::update(|s| s.window.locked = locked) {
+        eprintln!("widget: lock not saved: {e}");
+    }
+}
+
+pub fn set_click_through(enabled: bool) {
+    if let Some(Err(e)) = with_winit(|w| w.set_cursor_hittest(!enabled)) {
+        eprintln!("widget: click-through failed: {e}");
+        return;
+    }
+    if let Err(e) = settings::update(|s| s.window.click_through = enabled) {
+        eprintln!("widget: click-through not saved: {e}");
+    }
+}
+
+/// Live uniform scale (clamped); persisting `size_scale` is the caller's job.
+pub fn set_scale(scale: f64) {
+    with_ui(|ui| ui.set_scale(scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1) as f32));
+}
+
+pub fn apply_layout(id: &str) {
+    with_ui(|ui| ui.set_layout(id.into()));
+}
+
+/// Re-run hide-on-pause after playback or its settings changed.
+pub fn reevaluate_auto_hide() {
+    let w = settings::load().window;
+    let delay = Duration::from_secs(w.hide_on_pause_delay_seconds.into());
+    let decision = AUTO_HIDE.with_borrow_mut(|a| a.update(Instant::now(), app::is_playing(), w.hide_on_pause, delay, is_visible()));
+    AUTO_HIDE_TIMER.with(Timer::stop);
+    match decision {
+        Decision::Show => reveal(),
+        Decision::Hide => fade_out(),
+        Decision::WaitFor(d) => AUTO_HIDE_TIMER.with(|t| t.start(TimerMode::SingleShot, d, reevaluate_auto_hide)),
+        Decision::Nothing => {}
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    Show,
+    Hide,
+    /// Ask again after this long.
+    WaitFor(Duration),
+    Nothing,
+}
+
+/// Hide-on-pause state (legacy `HideOnPauseState`): how long playback has
+/// been paused, and whether *we* hid the widget, so resuming only brings back
+/// a widget the automation hid, never one the user hid.
+#[derive(Default)]
+pub struct AutoHide {
+    paused_since: Option<Instant>,
+    auto_hidden: bool,
+}
+
+impl AutoHide {
+    pub fn update(&mut self, now: Instant, playing: bool, enabled: bool, delay: Duration, visible: bool) -> Decision {
+        if playing || !enabled {
+            self.paused_since = None;
+            return if std::mem::take(&mut self.auto_hidden) { Decision::Show } else { Decision::Nothing };
+        }
+        let since = *self.paused_since.get_or_insert(now);
+        // Legacy also "auto-hid" an already user-hidden widget, then showed
+        // it on resume; we leave a user-hidden widget alone.
+        if self.auto_hidden || !visible {
+            return Decision::Nothing;
+        }
+        match delay.checked_sub(now - since) {
+            Some(left) if !left.is_zero() => Decision::WaitFor(left),
+            _ => {
+                self.auto_hidden = true;
+                Decision::Hide
+            }
+        }
+    }
+
+    /// The user showed or hid the widget: forget our own hide and restart
+    /// the pause delay.
+    pub fn manual(&mut self, now: Instant) {
+        self.auto_hidden = false;
+        if self.paused_since.is_some() {
+            self.paused_since = Some(now);
+        }
+    }
+}
+
+type MonitorRect = (i32, i32, u32, u32);
+
+/// Legacy `compute_restore_position`, unchanged.
+fn compute_restore_position(
+    monitors: &[MonitorRect],
+    primary: Option<MonitorRect>,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> (i32, i32) {
+    let (w, h) = (width as i32, height as i32);
+    let visible = monitors
+        .iter()
+        .any(|&(mx, my, mw, mh)| x + w > mx && x < mx + mw as i32 && y + h > my && y < my + mh as i32);
+    match primary {
+        Some((mx, my, mw, mh)) if !visible => (mx + (mw as i32 - w) / 2, my + (mh as i32 - h) / 2),
+        _ => (x, y),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HD: MonitorRect = (0, 0, 1920, 1080);
+    const WIDGET: (u32, u32) = (320, 100);
+
+    #[test]
+    fn position_within_a_monitor_is_kept_unchanged() {
+        let result = compute_restore_position(&[HD], Some(HD), 600, 350, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (600, 350));
+    }
+
+    #[test]
+    fn position_off_all_monitors_falls_back_to_centered_primary() {
+        let result = compute_restore_position(&[HD], Some(HD), 9999, 9999, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (800, 490)); // (1920-320)/2, (1080-100)/2
+    }
+
+    #[test]
+    fn position_on_a_secondary_monitor_is_kept() {
+        let secondary: MonitorRect = (1920, 0, 1920, 1080);
+        let result = compute_restore_position(&[HD, secondary], Some(HD), 2000, 100, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (2000, 100));
+    }
+
+    #[test]
+    fn disconnected_monitor_falls_back_even_with_other_monitors_present() {
+        let result = compute_restore_position(&[HD], Some(HD), 3000, 3000, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (800, 490));
+    }
+
+    #[test]
+    fn no_primary_monitor_available_keeps_original_position() {
+        let result = compute_restore_position(&[], None, 9999, 9999, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (9999, 9999));
+    }
+
+    #[test]
+    fn position_on_a_monitor_left_of_primary_is_kept() {
+        let left: MonitorRect = (-1920, 0, 1920, 1080);
+        let result = compute_restore_position(&[HD, left], Some(HD), -1000, 200, WIDGET.0, WIDGET.1);
+        assert_eq!(result, (-1000, 200));
+    }
+
+    const DELAY: Duration = Duration::from_secs(30);
+    const S: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn paused_widget_hides_only_after_the_delay() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        assert_eq!(a.update(t0, false, true, DELAY, true), Decision::WaitFor(DELAY));
+        assert_eq!(a.update(t0 + 10 * S, false, true, DELAY, true), Decision::WaitFor(20 * S));
+        assert_eq!(a.update(t0 + DELAY, false, true, DELAY, true), Decision::Hide);
+        // already hidden by us: nothing more to do while still paused
+        assert_eq!(a.update(t0 + DELAY + S, false, true, DELAY, false), Decision::Nothing);
+    }
+
+    #[test]
+    fn resume_shows_a_widget_we_hid() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        a.update(t0, false, true, DELAY, true);
+        a.update(t0 + DELAY, false, true, DELAY, true);
+        assert_eq!(a.update(t0 + DELAY + S, true, true, DELAY, false), Decision::Show);
+        assert_eq!(a.update(t0 + DELAY + 2 * S, true, true, DELAY, true), Decision::Nothing);
+    }
+
+    #[test]
+    fn disabling_the_setting_shows_a_widget_we_hid() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        a.update(t0, false, true, DELAY, true);
+        a.update(t0 + DELAY, false, true, DELAY, true);
+        assert_eq!(a.update(t0 + DELAY + S, false, false, DELAY, false), Decision::Show);
+    }
+
+    #[test]
+    fn playing_or_disabled_never_hides() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        assert_eq!(a.update(t0, true, true, DELAY, true), Decision::Nothing);
+        assert_eq!(a.update(t0 + 2 * DELAY, true, true, DELAY, true), Decision::Nothing);
+        assert_eq!(a.update(t0, false, false, DELAY, true), Decision::Nothing);
+        assert_eq!(a.update(t0 + 2 * DELAY, false, false, DELAY, true), Decision::Nothing);
+    }
+
+    #[test]
+    fn manual_hide_is_not_undone_by_resume() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        a.update(t0, false, true, DELAY, true);
+        a.update(t0 + DELAY, false, true, DELAY, true); // auto-hidden
+        a.manual(t0 + DELAY + S); // user hides it again from the tray
+        assert_eq!(a.update(t0 + DELAY + 2 * S, true, true, DELAY, false), Decision::Nothing);
+    }
+
+    #[test]
+    fn user_hidden_widget_is_left_alone_while_paused_and_on_resume() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        assert_eq!(a.update(t0, false, true, DELAY, false), Decision::Nothing);
+        assert_eq!(a.update(t0 + 2 * DELAY, false, true, DELAY, false), Decision::Nothing);
+        assert_eq!(a.update(t0 + 2 * DELAY + S, true, true, DELAY, false), Decision::Nothing);
+    }
+
+    #[test]
+    fn manual_show_while_paused_restarts_the_delay() {
+        let (mut a, t0) = (AutoHide::default(), Instant::now());
+        a.update(t0, false, true, DELAY, true);
+        a.update(t0 + DELAY, false, true, DELAY, true); // auto-hidden
+        let t1 = t0 + DELAY + 5 * S;
+        a.manual(t1); // user shows it from the tray
+        assert_eq!(a.update(t1, false, true, DELAY, true), Decision::WaitFor(DELAY));
+        assert_eq!(a.update(t1 + DELAY, false, true, DELAY, true), Decision::Hide);
+    }
+}

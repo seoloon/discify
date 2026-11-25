@@ -1,0 +1,39 @@
+// Design tokens (docs/design/tokens.slint / tokens.json) and the live widget
+// theme. Layouts read colours and fonts from `Theme` / `Tokens` only.
+// Other presets import their own fonts (Space Grotesk, JetBrains Mono...) when built.
+import "../assets/fonts/Inter-Regular.ttf";
+import "../assets/fonts/Inter-Medium.ttf";
+import "../assets/fonts/Inter-SemiBold.ttf";
+
+export struct WidgetTheme { bg: color, fg: color, fg2: color, surface: color, line: color, track: color }
+
+export global Tokens {
+    out property <color> accent-default: #E2A355;
+    out property <WidgetTheme> dark: { bg: #141418, fg: #FFFFFF, fg2: #FFFFFFA3, surface: #FFFFFF12, line: #FFFFFF1A, track: #FFFFFF24 };
+    out property <WidgetTheme> light: { bg: #F5F5F7, fg: #141418, fg2: #1414189E, surface: #1414180D, line: #14141817, track: #1414181F };
+    // "magic" roles over a dark cover colour; a light cover uses `light`.
+    out property <WidgetTheme> magic: { bg: #2A1E45, fg: #FFFFFF, fg2: #FFFFFFB2, surface: #FFFFFF17, line: #FFFFFF1F, track: #FFFFFF29 };
+    // Compact cover shadow: 0 6px 18px rgba(0,0,0,0.28).
+    out property <color> cover-shadow: #00000047;
+    out property <string> font-ui: "Inter";
+}
+
+// Inputs are set from Rust (`app::apply_theme`, port of legacy applyAppearance.ts).
+export global Theme {
+    in-out property <bool> light;
+    // Magic colours + dynamic background: bg = palette dominant.
+    in-out property <bool> dynamic-bg;
+    in-out property <color> palette-bg;
+    in-out property <bool> palette-dark: true;
+    in-out property <color> accent: Tokens.accent-default;
+    // Baked into the background alpha only, so text stays opaque.
+    in-out property <float> opacity: 0.96;
+
+    out property <WidgetTheme> roles: dynamic-bg ? (palette-dark ? Tokens.magic : Tokens.light) : (light ? Tokens.light : Tokens.dark);
+    out property <color> bg: (dynamic-bg ? palette-bg : roles.bg).with-alpha(opacity);
+    out property <color> fg: roles.fg;
+    out property <color> fg2: roles.fg2;
+    out property <color> surface: roles.surface;
+    out property <color> line: roles.line;
+    out property <color> track: roles.track;
+}

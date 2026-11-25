@@ -1,6 +1,103 @@
+import { Theme, Tokens } from "theme.slint";
+import { CompactLayout } from "layouts/compact.slint";
+
+export { Theme, Tokens }
+
+// Widget window. Outer rectangle = legacy `.viewport` (hide-on-pause reveal
+// fade/scale); inner = the preset card at its native size, scaled uniformly
+// by `scale` (legacy App.svelte behaviour, docs/design visuals).
 export component WidgetWindow inherits Window {
+    in property <string> title-text;
+    in property <string> artist;
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <bool> has-track;
+    in property <float> progress;
+    in property <bool> playing;
+    in property <string> position-text;
+    in property <string> duration-text;
+    // Only "compact" exists so far; unknown ids fall back to it (legacy `findLayout`).
+    in property <string> layout: "compact";
+    in property <float> scale: 1;
+    in property <bool> locked;
+    // false plays the hide-on-pause exit transition (opacity 0, scale 0.85).
+    in property <bool> revealed: true;
+
+    callback play-pause();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback drag-started();
+
+    // Compact: 360x110, radius 18, padding 14 (docs/design/tokens.json).
+    property <length> base-width: 360px;
+    property <length> base-height: 110px;
+    property <length> radius: 18px;
+    property <length> inset: 14px;
+
+    title: "Discify";
     no-frame: true;
+    always-on-top: true;
     background: transparent;
-    width: 320px;
-    height: 120px;
+    default-font-family: Tokens.font-ui;
+    width: base-width * scale;
+    height: base-height * scale;
+
+    Rectangle {
+        opacity: root.revealed ? 1 : 0;
+        transform-scale: root.revealed ? 1 : 0.85;
+        // Legacy REVEAL_ANIM / CSS transition: 240ms ease.
+        animate opacity, transform-scale {
+            duration: 240ms;
+            easing: ease;
+        }
+
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: root.base-width;
+            height: root.base-height;
+            transform-origin: { x: 0, y: 0 };
+            transform-scale: root.scale;
+            background: Theme.bg;
+            animate background {
+                duration: 300ms;
+                easing: ease;
+            }
+            border-radius: root.radius;
+            clip: true;
+
+            TouchArea {
+                mouse-cursor: root.locked ? default : grab;
+                pointer-event(e) => {
+                    if !root.locked && e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.drag-started();
+                    }
+                }
+            }
+
+            if root.has-track: CompactLayout {
+                x: root.inset;
+                y: root.inset;
+                width: parent.width - 2 * root.inset;
+                height: parent.height - 2 * root.inset;
+                title: root.title-text;
+                artist: root.artist;
+                cover: root.cover;
+                has-cover: root.has-cover;
+                progress: root.progress;
+                playing: root.playing;
+                position-text: root.position-text;
+                duration-text: root.duration-text;
+            }
+            // Empty state: legacy string; the design has no empty-state screen.
+            if !root.has-track: Text {
+                x: root.inset;
+                y: root.inset;
+                text: "Aucune lecture en cours sur Spotify.";
+                font-size: 13px;
+                color: Theme.fg2;
+            }
+        }
+    }
 }
