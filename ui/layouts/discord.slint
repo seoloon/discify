@@ -1,0 +1,146 @@
+import { Theme, Tokens, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+import { AlbumArt } from "../components/album_art.slint";
+import { Equalizer } from "../components/equalizer.slint";
+import { Marquee } from "../components/marquee.slint";
+import { ProgressBar } from "../components/progress.slint";
+
+// "Statut" preset (id `discord`), docs/design/presets.md § Statut +
+// reference/presets/discord.html. 360x146, radius 16: an activity card.
+export component DiscordLayout inherits Card {
+    radius: 16px;
+    fill: Theme.discord-bg;
+    VerticalLayout {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+        spacing: 12px;
+        HorizontalLayout {
+            height: 18px;
+            alignment: space-between;
+            HorizontalLayout {
+                spacing: 7px;
+                Image {
+                    width: 18px;
+                    height: 18px;
+                    source: Theme.logo;
+                }
+                Text {
+                    vertical-alignment: center;
+                    text: "discify";
+                    font-family: Tokens.font-brand;
+                    font-size: 14px;
+                    font-weight: 700;
+                    letter-spacing: -0.28px;
+                    color: Theme.fg;
+                }
+                Text {
+                    vertical-alignment: center;
+                    text: "· ÉCOUTE EN COURS";
+                    font-size: 11px;
+                    font-weight: 600;
+                    letter-spacing: 0.66px;
+                    color: Theme.fg2;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Equalizer {
+                    active: Now.playing;
+                    heights: [7px, 14px, 9px, 12px];
+                    box-height: 14px;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            if Look.cover-shape != "none": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 76px;
+                    height: 76px;
+                    AlbumArt {
+                        size: 76px;
+                        radius: 12px;
+                    }
+                    // "live" badge: 22px disc in the card colour at (-5, -5)
+                    // from the bottom-right, 12px accent dot.
+                    Rectangle {
+                        x: parent.width + 5px - self.width;
+                        y: parent.height + 5px - self.height;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: Theme.discord-bg;
+                        Rectangle {
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 6px;
+                            background: Theme.accent;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Marquee {
+                    height: 16px * 1.25;
+                    text: Now.title;
+                    active: Now.playing;
+                    font-size: 16px;
+                    font-weight: 700;
+                    text-color: Theme.fg;
+                }
+                Marquee {
+                    height: 13px * 1.25;
+                    text: Now.artist;
+                    active: Now.playing;
+                    font-size: 13px;
+                    text-color: Theme.fg2;
+                }
+                HorizontalLayout {
+                    padding-top: 9px;
+                    spacing: 10px;
+                    Text {
+                        vertical-alignment: center;
+                        text: Now.position-text;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.fg2;
+                    }
+                    // 5px rail with a round 11px handle at the progress.
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        ProgressBar {
+                            y: (parent.height - self.height) / 2;
+                            height: 5px;
+                            progress: Now.progress;
+                            track: Theme.discord-track;
+                        }
+                        Rectangle {
+                            x: parent.width * clamp(Now.progress, 0, 1) - self.width / 2;
+                            width: 11px;
+                            height: 11px;
+                            border-radius: 5.5px;
+                            background: Tokens.knob;
+                            drop-shadow-offset-y: 1px;
+                            drop-shadow-blur: 3px;
+                            drop-shadow-color: Tokens.knob-shadow;
+                        }
+                    }
+                    Text {
+                        vertical-alignment: center;
+                        text: Now.duration-text;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: Theme.fg2;
+                    }
+                }
+            }
+        }
+    }
+}

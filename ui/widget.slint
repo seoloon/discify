@@ -5,6 +5,7 @@ import { GalleryLayout } from "layouts/gallery.slint";
 import { MinimalLayout } from "layouts/minimal.slint";
 import { MacosLayout } from "layouts/macos.slint";
 import { ShellLayout } from "layouts/shell.slint";
+import { DiscordLayout } from "layouts/discord.slint";
 
 export { Theme, Tokens, Look, Now }
 
@@ -82,6 +83,7 @@ export component WidgetWindow inherits Window {
         if root.layout == "minimal": MinimalLayout { }
         if root.layout == "macos": MacosLayout { }
         if root.layout == "shell": ShellLayout { }
+        if root.layout == "discord": DiscordLayout { }
 
         if root.resizable && !root.locked: Rectangle {
             for corner in 4: ResizeHandle {

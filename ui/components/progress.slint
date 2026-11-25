@@ -4,10 +4,11 @@ import { Theme } from "../theme.slint";
 // fill, rounded ends (radius = height / 2), no handle.
 export component ProgressBar inherits Rectangle {
     in property <float> progress; // 0..1
+    in property <color> track: Theme.track;
     height: 4px;
     border-radius: self.height / 2;
     clip: true;
-    background: Theme.track;
+    background: track;
     Rectangle {
         x: 0;
         width: parent.width * clamp(root.progress, 0, 1);
