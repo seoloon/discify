@@ -22,14 +22,22 @@ export component CompactLayout {
         alignment: stretch;
         VerticalLayout {
             alignment: center;
-            AlbumArt {
-                size: 82px;
-                radius: 12px;
-                source: root.cover;
-                has-image: root.has-cover;
+            // Shadow caster: Slint shapes a drop shadow from `background`,
+            // and the cover's own background is transparent.
+            Rectangle {
+                width: 82px;
+                height: 82px;
+                border-radius: 12px;
+                background: Theme.bg;
                 drop-shadow-offset-y: 6px;
                 drop-shadow-blur: 18px;
                 drop-shadow-color: Tokens.cover-shadow;
+                AlbumArt {
+                    size: 82px;
+                    radius: 12px;
+                    source: root.cover;
+                    has-image: root.has-cover;
+                }
             }
         }
 
