@@ -151,7 +151,7 @@
 - [ ] **Step 2:** Implement `analysis`; run the tests.
 - [ ] **Step 3:** `capture.rs`: `ActivateAudioInterfaceAsync` with `AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK`, `PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE`, event-driven, float32. Re-attach when the pid changes; on failure or no pid emit decaying zero bands, never panic.
 - [ ] **Step 4:** Capture runs only while the widget is visible and playing. Manual check: pausing the app flattens the waveform within ~200 ms; Chrome audio does not move it.
-- [ ] **Step 5:** Wire the waveform into the layouts at the legacy equalizer/progress-visual positions (plain progress bars stay unchanged). Commit.
+- [ ] **Step 5:** Do NOT wire the waveform into the existing layouts (user ruling: only some presets of the upcoming Claude Design redesign will host it). Deliver the pipeline plus a reusable `Waveform` Slint component (`bands: [float]`, `color: color`) and expose `Waveform` data on `AppState`; the legacy equalizer animation and progress bars stay untouched. Show the component in a throwaway example only (`examples/waveform_demo.rs`) to prove it moves. Commit.
 
 ### Task 9: Remove legacy, docs, release
 
