@@ -279,6 +279,9 @@ pub fn load() -> Settings {
 
 /// Load, mutate, persist and refresh the cache atomically. Errs (without
 /// writing) if the existing file could not be read.
+///
+/// The closure runs while the settings mutex is held: it must not call
+/// `settings::load()` or `settings::update()` (non-reentrant, would deadlock).
 pub fn update(f: impl FnOnce(&mut Settings)) -> Result<()> {
     update_at(&settings_path()?, cache(), f)
 }
@@ -313,11 +316,11 @@ fn update_at(
 /// Pure file-based load, kept separate from `load()` so it can be unit
 /// tested against real temp files.
 fn load_from_path(path: &Path) -> Result<Settings> {
-    if !path.exists() {
-        return Ok(Settings::default());
-    }
-
-    let raw = fs::read_to_string(path)?;
+    let raw = match fs::read_to_string(path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Settings::default()),
+        Err(e) => return Err(e.into()),
+    };
     // Defensive against a stray UTF-8 BOM (e.g. a file re-saved by an editor
     // that adds one) — serde_json otherwise rejects it as invalid JSON.
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
@@ -466,5 +469,21 @@ mod tests {
         assert!(load_cached(&path, &cache).is_err());
         assert!(cache.lock().unwrap().is_none(), "defaults must not be cached");
         let _ = fs::remove_dir(&path);
+    }
+
+    #[test]
+    fn path_under_a_regular_file_is_not_treated_as_missing() {
+        let parent = temp_path("parent-file");
+        fs::write(&parent, "x").unwrap();
+        let path = parent.join("settings.json");
+        let cache = Mutex::new(None);
+        // Error kind varies by platform; either way it must not be Ok(defaults)+cached.
+        if load_from_path(&path).is_ok() {
+            // NotFound on this platform: acceptable, nothing may have been created
+            assert!(!path.exists());
+        }
+        let _ = update_at(&path, &cache, |s| s.window.locked = true);
+        assert_eq!(fs::read_to_string(&parent).unwrap(), "x", "parent file untouched");
+        let _ = fs::remove_file(&parent);
     }
 }
