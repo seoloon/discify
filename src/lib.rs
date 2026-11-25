@@ -1,7 +1,9 @@
 pub mod app;
 pub mod autostart;
+pub mod cover_fx;
 pub mod error;
 pub mod hotkeys;
+pub mod layouts;
 pub mod media;
 pub mod palette;
 pub mod settings;

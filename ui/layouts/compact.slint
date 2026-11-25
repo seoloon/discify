@@ -1,43 +1,27 @@
-import { Theme, Tokens } from "../theme.slint";
+import { Theme, Tokens, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
 import { Equalizer } from "../components/equalizer.slint";
 import { Marquee } from "../components/marquee.slint";
 import { ProgressBar } from "../components/progress.slint";
 
 // Compact preset, docs/design/presets.md § Compact + reference/presets/compact.html.
-// Fills the widget's content box (360x110 minus padding 14). No playback
-// controls: legacy did not render them in Compact either.
-export component CompactLayout {
-    in property <string> title;
-    in property <string> artist;
-    in property <image> cover;
-    in property <bool> has-cover;
-    in property <float> progress;
-    in property <bool> playing;
-    in property <string> position-text;
-    in property <string> duration-text;
-
+// 360x110, radius 18. No playback controls: legacy did not render them in
+// Compact either.
+export component CompactLayout inherits Card {
+    radius: 18px;
     HorizontalLayout {
+        padding: 14px;
         spacing: 14px;
         alignment: stretch;
-        VerticalLayout {
+        if Look.cover-shape != "none": VerticalLayout {
             alignment: center;
-            // Shadow caster: Slint shapes a drop shadow from `background`,
-            // and the cover's own background is transparent.
-            Rectangle {
-                width: 82px;
-                height: 82px;
-                border-radius: 12px;
-                background: Theme.bg;
-                drop-shadow-offset-y: 6px;
-                drop-shadow-blur: 18px;
-                drop-shadow-color: Tokens.cover-shadow;
-                AlbumArt {
-                    size: 82px;
-                    radius: 12px;
-                    source: root.cover;
-                    has-image: root.has-cover;
-                }
+            AlbumArt {
+                size: 82px;
+                radius: 12px;
+                shadow-color: Tokens.cover-shadow;
+                shadow-blur: 18px;
+                shadow-y: 6px;
             }
         }
 
@@ -54,8 +38,8 @@ export component CompactLayout {
                     // line-height 1.25
                     Marquee {
                         height: 15px * 1.25;
-                        text: root.title;
-                        active: root.playing;
+                        text: Now.title;
+                        active: Now.playing;
                         font-size: 15px;
                         font-weight: 600;
                         text-color: Theme.fg;
@@ -63,8 +47,8 @@ export component CompactLayout {
 
                     Marquee {
                         height: 13px * 1.25;
-                        text: root.artist;
-                        active: root.playing;
+                        text: Now.artist;
+                        active: Now.playing;
                         font-size: 13px;
                         text-color: Theme.fg2;
                     }
@@ -74,7 +58,7 @@ export component CompactLayout {
                     padding-top: 4px;
                     alignment: start;
                     Equalizer {
-                        active: root.playing;
+                        active: Now.playing;
                         heights: [7px, 14px, 9px, 12px];
                         box-height: 14px;
                     }
@@ -84,20 +68,20 @@ export component CompactLayout {
             VerticalLayout {
                 spacing: 6px;
                 ProgressBar {
-                    progress: root.progress;
+                    progress: Now.progress;
                 }
 
                 HorizontalLayout {
                     alignment: space-between;
                     Text {
-                        text: root.position-text;
+                        text: Now.position-text;
                         font-size: 11px;
                         font-weight: 500;
                         color: Theme.fg2;
                     }
 
                     Text {
-                        text: root.duration-text;
+                        text: Now.duration-text;
                         font-size: 11px;
                         font-weight: 500;
                         color: Theme.fg2;

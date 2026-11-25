@@ -1,11 +1,16 @@
 // Design tokens (docs/design/tokens.slint / tokens.json) and the live widget
 // theme. Layouts read colours and fonts from `Theme` / `Tokens` only.
-// Other presets import their own fonts (Space Grotesk, JetBrains Mono...) when built.
 import "../assets/fonts/Inter-Regular.ttf";
 import "../assets/fonts/Inter-Medium.ttf";
 import "../assets/fonts/Inter-SemiBold.ttf";
+import "../assets/fonts/Inter-Bold.ttf";
+import "../assets/fonts/SpaceGrotesk-Bold.ttf";
+import "../assets/fonts/JetBrainsMono-Medium.ttf";
+import "../assets/fonts/JetBrainsMono-Bold.ttf";
 
 export struct WidgetTheme { bg: color, fg: color, fg2: color, surface: color, line: color, track: color }
+// tokens.json > widget.overrides.shell (Shell has its own full theme).
+export struct ShellTheme { bg: color, fg: color, fg2: color, dim: color, surface: color, line: color }
 
 export global Tokens {
     out property <color> accent-default: #E2A355;
@@ -13,9 +18,36 @@ export global Tokens {
     out property <WidgetTheme> light: { bg: #F5F5F7, fg: #141418, fg2: #1414189E, surface: #1414180D, line: #14141817, track: #1414181F };
     // "magic" roles over a dark cover colour; a light cover uses `light`.
     out property <WidgetTheme> magic: { bg: #2A1E45, fg: #FFFFFF, fg2: #FFFFFFB2, surface: #FFFFFF17, line: #FFFFFF1F, track: #FFFFFF29 };
-    // Compact cover shadow: 0 6px 18px rgba(0,0,0,0.28).
-    out property <color> cover-shadow: #00000047;
+
+    // Per-preset overrides (tokens.json > widget.overrides).
+    out property <color> macos-dark-bg: #1C1C21;
+    out property <color> macos-dark-surface: #FFFFFF0D;
+    out property <color> macos-light-surface: #1414180A;
+    out property <color> macos-light-line: #1414181A;
+    out property <color> macos-magic-surface: #FFFFFF0F;
+    out property <ShellTheme> shell-dark: { bg: #15171D, fg: #F2F2F5, fg2: #F2F2F59E, dim: #F2F2F538, surface: #FFFFFF0A, line: #FFFFFF14 };
+    out property <ShellTheme> shell-light: { bg: #FAFAFB, fg: #141418, fg2: #1414189E, dim: #14141838, surface: #1414180A, line: #1414181A };
+    out property <ShellTheme> shell-magic: { bg: #24193D, fg: #FFFFFF, fg2: #FFFFFFAD, dim: #FFFFFF3D, surface: #FFFFFF0D, line: #FFFFFF1A };
+    out property <color> discord-dark-bg: #1E1F24;
+    out property <color> discord-dark-track: #FFFFFF29;
+    out property <color> discord-light-track: #14141824;
+    out property <color> discord-magic-track: #FFFFFF2E;
+
+    // Fixed colours from the preset HTML.
+    out property <color> cover-shadow: #00000047; // Compact: 0 6 18
+    out property <color> gallery-shadow: #00000040; // Gallery: 0 10 24
+    out property <color> badge-bg: #0A0A0E8C; // Gallery equalizer pill
+    out property <color> canvas-rim: #FFFFFF1F; // legacy AlbumArt `.canvas` inset ring
+    out property <color> traffic-red: #FF5F57;
+    out property <color> traffic-yellow: #FEBC2E;
+    out property <color> traffic-green: #28C840;
+    out property <color> traffic-rim: #00000033;
+    out property <color> knob: #FFFFFF; // Statut progress handle
+    out property <color> knob-shadow: #00000059;
+
     out property <string> font-ui: "Inter";
+    out property <string> font-brand: "Space Grotesk";
+    out property <string> font-mono: "JetBrains Mono";
 }
 
 // Inputs are set from Rust (`app::apply_theme`, port of legacy applyAppearance.ts).
@@ -29,11 +61,52 @@ export global Theme {
     // Baked into the background alpha only, so text stays opaque.
     in-out property <float> opacity: 0.96;
 
-    out property <WidgetTheme> roles: dynamic-bg ? (palette-dark ? Tokens.magic : Tokens.light) : (light ? Tokens.light : Tokens.dark);
+    out property <bool> magic: dynamic-bg && palette-dark;
+    out property <bool> is-light: dynamic-bg ? !palette-dark : light;
+    out property <WidgetTheme> roles: magic ? Tokens.magic : is-light ? Tokens.light : Tokens.dark;
     out property <color> bg: (dynamic-bg ? palette-bg : roles.bg).with-alpha(opacity);
     out property <color> fg: roles.fg;
     out property <color> fg2: roles.fg2;
     out property <color> surface: roles.surface;
     out property <color> line: roles.line;
     out property <color> track: roles.track;
+
+    out property <color> macos-bg: dynamic-bg || light ? bg : Tokens.macos-dark-bg.with-alpha(opacity);
+    out property <color> macos-surface: magic ? Tokens.macos-magic-surface : is-light ? Tokens.macos-light-surface : Tokens.macos-dark-surface;
+    out property <color> macos-line: is-light ? Tokens.macos-light-line : line;
+
+    out property <ShellTheme> shell: magic ? Tokens.shell-magic : is-light ? Tokens.shell-light : Tokens.shell-dark;
+    // Shell's magic bg is a shade below the cover colour (#2A1E45 -> #24193D).
+    out property <color> shell-bg: (magic ? palette-bg.darker(0.15) : dynamic-bg ? palette-bg : shell.bg).with-alpha(opacity);
+
+    out property <color> discord-bg: dynamic-bg || light ? bg : Tokens.discord-dark-bg.with-alpha(opacity);
+    out property <color> discord-track: magic ? Tokens.discord-magic-track : is-light ? Tokens.discord-light-track : Tokens.discord-dark-track;
+    // Logo disc follows the theme (tokens.json > overrides.discord.disc).
+    out property <image> logo: is-light ? @image-url("../assets/brand/mark-small-on-light.svg") : @image-url("../assets/brand/mark-small-on-dark.svg");
+}
+
+// Appearance options that are not colours, set from Rust (`app::apply_theme`).
+export global Look {
+    // square | canvas | vinyl | none (legacy AlbumArt.svelte)
+    in-out property <string> cover-shape: "square";
+    in-out property <bool> glow;
+    in-out property <bool> blur;
+    // Pre-rendered in Rust (src/cover_fx.rs): the software renderer has no
+    // blur filter and no rotation.
+    in-out property <image> blurred;
+    in-out property <bool> has-blurred;
+    in-out property <image> vinyl-frame;
+}
+
+// Now-playing data, set from Rust (`app::on_snapshot`).
+export global Now {
+    in-out property <string> title;
+    in-out property <string> artist;
+    in-out property <image> cover;
+    in-out property <bool> has-cover;
+    in-out property <bool> has-track;
+    in-out property <float> progress;
+    in-out property <bool> playing;
+    in-out property <string> position-text;
+    in-out property <string> duration-text;
 }

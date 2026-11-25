@@ -3,23 +3,38 @@ use std::cell::RefCell;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use slint::{Color, Image, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode};
+use slint::{Color, Image, SharedPixelBuffer, Timer, TimerMode};
 
+use crate::cover_fx::{self, Buffer};
 use crate::media::{self, Snapshot};
 use crate::palette::{self, Palette};
 use crate::settings::{self, AppearanceSettings};
-use crate::ui::{Theme, Tokens, WidgetWindow};
+use crate::ui::{Look, Now, Theme, Tokens, WidgetWindow};
 use crate::widget_window::{self, with_ui};
 use slint::ComponentHandle;
 
 const TICK: Duration = Duration::from_millis(16);
+/// Legacy `discify-spin`: one turn every 4 s.
+const VINYL_TURN: Duration = Duration::from_secs(4);
+/// Vinyl frames are rotated from a copy this size (the largest cover is
+/// 216 logical px; Slint downscales).
+const VINYL_PX: u32 = 256;
 
-type Cover = Option<(SharedPixelBuffer<Rgba8Pixel>, Option<Palette>)>;
+/// Everything derived from one cover, built off the UI thread.
+struct Cover {
+    image: Buffer,
+    palette: Option<Palette>,
+    blurred: Option<Buffer>,
+    vinyl: Buffer,
+}
 
 #[derive(Default)]
 struct State {
     snapshot: Option<Snapshot>,
     palette: Option<Palette>,
+    vinyl: Option<Buffer>,
+    /// `cover_shape == "vinyl"`, cached so the ticker doesn't read settings.
+    spin: bool,
 }
 
 thread_local! {
@@ -49,29 +64,40 @@ pub fn start() {
     }
 }
 
-fn decode_cover(bytes: &[u8]) -> Cover {
+fn decode_cover(bytes: &[u8]) -> Option<Cover> {
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let buf = SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height());
-    Some((buf, palette::extract(bytes)))
+    Some(Cover {
+        image: SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height()),
+        palette: palette::extract(bytes),
+        blurred: cover_fx::blurred(bytes),
+        vinyl: cover_fx::vinyl_source(&img, VINYL_PX),
+    })
 }
 
 /// `cover`: `None` = unchanged, `Some(None)` = no/undecodable cover.
-fn on_snapshot(snap: Snapshot, cover: Option<Cover>) {
+fn on_snapshot(snap: Snapshot, cover: Option<Option<Cover>>) {
     with_ui(|ui| {
+        let now = ui.global::<Now>();
         let track = snap.track.as_ref();
-        ui.set_has_track(track.is_some());
-        ui.set_title_text(track.map_or("", |t| t.title.as_str()).into());
-        ui.set_artist(track.map_or("", |t| t.artist.as_str()).into());
-        ui.set_duration_text(format_duration(track.map_or(Duration::ZERO, |t| t.duration)).into());
-        ui.set_playing(snap.playing);
+        now.set_has_track(track.is_some());
+        now.set_title(track.map_or("", |t| t.title.as_str()).into());
+        now.set_artist(track.map_or("", |t| t.artist.as_str()).into());
+        now.set_duration_text(format_duration(track.map_or(Duration::ZERO, |t| t.duration)).into());
+        now.set_playing(snap.playing);
         if let Some(cover) = cover {
-            let (image, palette) = match cover {
-                Some((buf, palette)) => (Some(Image::from_rgba8(buf)), palette),
-                None => (None, None),
+            let look = ui.global::<Look>();
+            now.set_has_cover(cover.is_some());
+            look.set_has_blurred(cover.as_ref().is_some_and(|c| c.blurred.is_some()));
+            let (image, palette, blurred, vinyl) = match cover {
+                Some(c) => (Image::from_rgba8(c.image), c.palette, c.blurred.map(Image::from_rgba8), Some(c.vinyl)),
+                None => (Image::default(), None, None, None),
             };
-            ui.set_has_cover(image.is_some());
-            ui.set_cover(image.unwrap_or_default());
-            STATE.with_borrow_mut(|s| s.palette = palette);
+            now.set_cover(image);
+            look.set_blurred(blurred.unwrap_or_default());
+            STATE.with_borrow_mut(|s| {
+                s.palette = palette;
+                s.vinyl = vinyl;
+            });
         }
     });
     STATE.with_borrow_mut(|s| s.snapshot = Some(snap));
@@ -100,6 +126,7 @@ pub fn visibility_changed() {
 }
 
 fn update_progress() {
+    spin_vinyl();
     let Some((pos, dur)) = STATE.with_borrow(|s| {
         let snap = s.snapshot.as_ref()?;
         let dur = snap.track.as_ref()?.duration;
@@ -109,17 +136,33 @@ fn update_progress() {
         return;
     };
     with_ui(|ui| {
-        ui.set_progress(if dur.is_zero() { 0.0 } else { pos.as_secs_f32() / dur.as_secs_f32() });
+        let now = ui.global::<Now>();
+        now.set_progress(if dur.is_zero() { 0.0 } else { pos.as_secs_f32() / dur.as_secs_f32() });
         let text = format_duration(pos);
-        if ui.get_position_text() != text.as_str() {
-            ui.set_position_text(text.into());
+        if now.get_position_text() != text.as_str() {
+            now.set_position_text(text.into());
         }
     });
+}
+
+/// Next vinyl frame. Runs from the ticker, so only while playing and visible;
+/// the paused cover is shown unrotated, like legacy's removed CSS animation.
+fn spin_vinyl() {
+    thread_local!(static START: Instant = Instant::now());
+    let frame = STATE.with_borrow(|s| {
+        let src = s.vinyl.as_ref().filter(|_| s.spin && is_playing())?;
+        let turn = START.with(|t| t.elapsed()).as_secs_f32() / VINYL_TURN.as_secs_f32();
+        Some(cover_fx::rotated(src, turn.fract() * 360.0))
+    });
+    if let Some(frame) = frame {
+        with_ui(|ui| ui.global::<Look>().set_vinyl_frame(Image::from_rgba8(frame)));
+    }
 }
 
 /// Re-apply colours after the palette or appearance settings changed.
 pub fn apply_theme() {
     let appearance = settings::load().appearance;
+    STATE.with_borrow_mut(|s| s.spin = appearance.cover_shape == "vinyl");
     STATE.with_borrow(|s| {
         with_ui(|ui| set_theme(ui, &appearance, s.palette.as_ref()));
     });
@@ -139,6 +182,10 @@ fn set_theme(ui: &WidgetWindow, a: &AppearanceSettings, palette: Option<&Palette
     theme.set_palette_dark(dynamic_bg.is_none_or(|p| p.is_dark));
     theme.set_light(a.theme_mode != "dark");
     theme.set_opacity(a.opacity.clamp(0.0, 1.0));
+    let look = ui.global::<Look>();
+    look.set_cover_shape(a.cover_shape.as_str().into());
+    look.set_glow(a.cover_glow);
+    look.set_blur(a.cover_blur);
 }
 
 /// `m:ss`, floored, like legacy `formatDuration`.

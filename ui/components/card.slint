@@ -1,0 +1,38 @@
+import { Theme, Look, Now } from "../theme.slint";
+
+// A preset's surface: background, optional blurred-cover backdrop (legacy
+// BlurBackdrop.svelte: blur 24px, brightness 0.55, scale 1.2, baked in Rust),
+// content, and the shared empty state ("Aucune lecture en cours").
+export component Card inherits Rectangle {
+    in property <brush> fill: Theme.bg;
+    in property <length> radius;
+    border-radius: radius;
+    background: fill;
+    animate background {
+        duration: 300ms;
+        easing: ease;
+    }
+    clip: true;
+
+    if Look.blur && Look.has-blurred && Now.has-track: Image {
+        x: -parent.width * 0.1;
+        y: -parent.height * 0.1;
+        width: parent.width * 1.2;
+        height: parent.height * 1.2;
+        source: Look.blurred;
+        image-fit: cover;
+    }
+
+    Rectangle {
+        visible: Now.has-track;
+        @children
+    }
+
+    if !Now.has-track: Text {
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "Aucune lecture en cours";
+        font-size: 13px;
+        color: Theme.fg2;
+    }
+}

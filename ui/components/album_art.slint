@@ -1,25 +1,52 @@
-import { Theme } from "../theme.slint";
+import { Theme, Tokens, Look, Now } from "../theme.slint";
 
-// Cover (legacy AlbumArt.svelte behaviour, design sizes). Square shape only;
-// canvas/vinyl/none and glow come in Task 5.
-export component AlbumArt inherits Rectangle {
-    in property <image> source;
-    in property <bool> has-image;
+// Cover (legacy AlbumArt.svelte behaviour, design sizes). Shapes come from
+// `Look.cover-shape`: square, canvas (radius + 8, inset 1px rim), vinyl
+// (round, spins only while playing). Layouts drop the element for `none`.
+// Glow = legacy `0 0 20px 2px accent`; else the preset's own shadow.
+export component AlbumArt {
     in property <length> size: 48px;
     in property <length> radius: 6px;
+    in property <color> shadow-color: transparent;
+    in property <length> shadow-blur;
+    in property <length> shadow-y;
+    property <bool> vinyl: Look.cover-shape == "vinyl";
+    property <length> r: vinyl ? size / 2 : Look.cover-shape == "canvas" ? radius + 8px : radius;
     width: size;
     height: size;
-    border-radius: radius;
-    // Legacy `.art-placeholder` when there is no cover.
-    background: has-image ? transparent : Theme.surface;
+
+    // Shadow caster: Slint shapes a drop shadow from `background`, and the
+    // cover's own background is transparent. 2px larger for the glow spread.
     Rectangle {
-        border-radius: root.radius;
+        property <length> spread: Look.glow ? 2px : 0;
+        x: -spread;
+        y: -spread;
+        width: parent.width + 2 * spread;
+        height: parent.height + 2 * spread;
+        border-radius: root.r + spread;
+        background: Look.glow ? Theme.accent : root.shadow-color != transparent ? Theme.bg : transparent;
+        drop-shadow-offset-y: Look.glow ? 0 : root.shadow-y;
+        drop-shadow-blur: Look.glow ? 20px : root.shadow-blur;
+        drop-shadow-color: Look.glow ? Theme.accent : root.shadow-color;
+    }
+
+    Rectangle {
+        border-radius: root.r;
         clip: true;
-        if root.has-image: Image {
+        // Legacy `.art-placeholder` when there is no cover.
+        background: Now.has-cover ? transparent : Theme.surface;
+        if Now.has-cover: Image {
             width: parent.width;
             height: parent.height;
-            source: root.source;
+            // Rotated frames come from the 16 ms ticker (app.rs) while playing.
+            source: root.vinyl && Now.playing ? Look.vinyl-frame : Now.cover;
             image-fit: cover;
         }
+    }
+
+    if Look.cover-shape == "canvas": Rectangle {
+        border-radius: root.r;
+        border-width: 1px;
+        border-color: Tokens.canvas-rim;
     }
 }

@@ -1,16 +1,18 @@
 //! The widget window: visibility (manual + hide-on-pause), drag, lock,
-//! click-through, position persistence. Port of legacy
-//! `window/{widget,position}.rs` and `spotify/playback.rs`'s hide-on-pause.
+//! click-through, position persistence, layout size and uniform corner
+//! resize. Port of legacy `window/{widget,position}.rs`, `widget/App.svelte`
+//! and `spotify/playback.rs`'s hide-on-pause.
 use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
 use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 
 use crate::settings::{self, SIZE_SCALE_RANGE};
 use crate::ui::WidgetWindow;
-use crate::{app, media, win32};
+use crate::{app, layouts, media, win32};
 
 /// Position is saved once the window has stopped moving for this long.
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -24,6 +26,9 @@ thread_local! {
     static FADE_TIMER: Timer = Timer::default();
     static SAVE_TIMER: Timer = Timer::default();
     static CREATING_WIDGET: Cell<bool> = const { Cell::new(false) };
+    /// `window.size_scale`, clamped.
+    static SCALE: Cell<f64> = const { Cell::new(1.0) };
+    static RESIZE: Cell<Option<Resize>> = const { Cell::new(None) };
 }
 
 /// Select the winit backend. Its window-attributes hook is backend-wide, so it
@@ -71,8 +76,9 @@ fn with_winit<R>(f: impl FnOnce(&winit::window::Window) -> R) -> Option<R> {
 pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
     let s = settings::load();
     ui.set_locked(s.window.locked);
-    ui.set_layout(s.appearance.player_layout.clone().into());
-    ui.set_scale(s.window.size_scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1) as f32);
+    ui.set_resizable(s.window.resizable);
+    set_layout_props(&ui, &s.appearance.player_layout);
+    SCALE.set(s.window.size_scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1));
     if let Some(p) = s.window.position {
         ui.window().set_position(PhysicalPosition::new(p.x, p.y));
     }
@@ -82,6 +88,9 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
             eprintln!("widget: drag failed: {e}");
         }
     });
+    ui.on_resize_started(resize_started);
+    ui.on_resize_moved(resize_moved);
+    ui.on_resize_ended(resize_ended);
     ui.on_play_pause(|| media::send(if app::is_playing() { media::Command::Pause } else { media::Command::Play }));
     ui.on_next(|| media::send(media::Command::Next));
     ui.on_previous(|| media::send(media::Command::Previous));
@@ -103,10 +112,17 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
         if let Err(e) = w.set_cursor_hittest(!settings::load().window.click_through) {
             eprintln!("widget: click-through failed: {e}");
         }
-        keep_on_screen(&w);
+        // Deferred: Slint's own first sizing of the new window runs after this
+        // future and would undo a scaled size requested now.
+        Timer::single_shot(Duration::ZERO, apply_scale);
         ui.window().on_winit_window_event(|_, ev| {
-            if matches!(ev, winit::event::WindowEvent::Moved(_)) {
-                SAVE_TIMER.with(|t| t.start(TimerMode::SingleShot, SAVE_DEBOUNCE, save_position));
+            match ev {
+                winit::event::WindowEvent::Moved(_) => {
+                    SAVE_TIMER.with(|t| t.start(TimerMode::SingleShot, SAVE_DEBOUNCE, save_position))
+                }
+                // Slint then resets its scale factor to the monitor's: re-apply size_scale after it.
+                winit::event::WindowEvent::ScaleFactorChanged { .. } => Timer::single_shot(Duration::ZERO, apply_scale),
+                _ => {}
             }
             EventResult::Propagate
         });
@@ -126,11 +142,11 @@ fn seek_target(duration: Duration, fraction: f32) -> Option<Duration> {
 
 /// Legacy `position::restore` fallback: if the saved spot lies on no
 /// connected monitor, centre the widget on the primary one.
-fn keep_on_screen(w: &winit::window::Window) {
+fn keep_on_screen(w: &winit::window::Window, size: (u32, u32)) {
     let rect = |m: winit::monitor::MonitorHandle| (m.position().x, m.position().y, m.size().width, m.size().height);
     let monitors: Vec<MonitorRect> = w.available_monitors().map(rect).collect();
-    let (Ok(pos), size) = (w.outer_position(), w.outer_size()) else { return };
-    let target = compute_restore_position(&monitors, w.primary_monitor().map(rect), pos.x, pos.y, size.width, size.height);
+    let Ok(pos) = w.outer_position() else { return };
+    let target = compute_restore_position(&monitors, w.primary_monitor().map(rect), pos.x, pos.y, size.0, size.1);
     if target != (pos.x, pos.y) {
         w.set_outer_position(winit::dpi::PhysicalPosition::new(target.0, target.1));
     }
@@ -215,11 +231,101 @@ pub fn set_click_through(enabled: bool) -> bool {
 
 /// Live uniform scale (clamped); persisting `size_scale` is the caller's job.
 pub fn set_scale(scale: f64) {
-    with_ui(|ui| ui.set_scale(scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1) as f32));
+    SCALE.set(scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1));
+    apply_scale();
 }
 
+/// Switch the preset; the window takes its size (times `size_scale`).
 pub fn apply_layout(id: &str) {
-    with_ui(|ui| ui.set_layout(id.into()));
+    with_ui(|ui| set_layout_props(ui, id));
+    apply_scale();
+}
+
+fn set_layout_props(ui: &WidgetWindow, id: &str) {
+    let id = layouts::find(id);
+    let (w, h) = layouts::window_size(id);
+    ui.set_layout(id.into());
+    ui.set_base_width(w as f32);
+    ui.set_base_height(h as f32);
+}
+
+/// Apply `SCALE` through Slint's scale factor (monitor DPI x size_scale):
+/// the software renderer ignores `transform-scale`, and this keeps text
+/// crisp. Resizes the native window and re-clamps it onto a monitor.
+fn apply_scale() {
+    let Some((w, h)) = with_ui(|ui| layouts::window_size(&ui.get_layout())) else { return };
+    let Some(dpi) = with_winit(|w| w.scale_factor()) else { return };
+    let sf = dpi * SCALE.get();
+    with_ui(|ui| ui.window().dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: sf as f32 }));
+    let size = ((w * sf).round() as u32, (h * sf).round() as u32);
+    with_winit(|win| {
+        // Slint pins min = max = the window size in physical px at the old
+        // factor, and only refreshes that when the logical size changes.
+        // Each winit set_*_inner_size re-requests the current size, so the
+        // real request must come last.
+        let phys = winit::dpi::PhysicalSize::new(size.0, size.1);
+        win.set_min_inner_size(Some(phys));
+        win.set_max_inner_size(Some(phys));
+        let _ = win.request_inner_size(phys);
+        keep_on_screen(win, size);
+    });
+}
+
+#[derive(Clone, Copy)]
+struct Resize {
+    corner: i32,
+    /// Opposite corner in physical screen px: it stays put.
+    anchor: (i32, i32),
+    /// Unscaled layout size in physical px (logical x monitor DPI).
+    base: (f64, f64),
+    scale: f64,
+}
+
+/// Legacy `handleResizePointerDown`. Corners: 0 nw, 1 ne, 2 sw, 3 se.
+fn resize_started(corner: i32) {
+    let s = settings::load().window;
+    if s.locked || !s.resizable {
+        return;
+    }
+    let Some((pos, size, dpi)) = with_winit(|w| Some((w.outer_position().ok()?, w.outer_size(), w.scale_factor()))).flatten()
+    else {
+        return;
+    };
+    let Some((bw, bh)) = with_ui(|ui| layouts::window_size(&ui.get_layout())) else { return };
+    let left = corner == 0 || corner == 2;
+    let top = corner < 2;
+    let anchor = (pos.x + if left { size.width as i32 } else { 0 }, pos.y + if top { size.height as i32 } else { 0 });
+    RESIZE.set(Some(Resize { corner, anchor, base: (bw * dpi, bh * dpi), scale: SCALE.get() }));
+}
+
+fn resize_moved() {
+    let (Some(mut r), Some(cursor)) = (RESIZE.get(), win32::cursor_pos()) else { return };
+    let (scale, origin) = resize_step(r.corner, r.anchor, cursor, r.base);
+    r.scale = scale;
+    RESIZE.set(Some(r));
+    SCALE.set(scale);
+    apply_scale();
+    with_winit(|w| w.set_outer_position(winit::dpi::PhysicalPosition::new(origin.0, origin.1)));
+}
+
+/// Persist the final scale once, on release.
+fn resize_ended() {
+    let Some(r) = RESIZE.take() else { return };
+    if let Err(e) = settings::update(|s| s.window.size_scale = r.scale) {
+        eprintln!("widget: size not saved: {e}");
+    }
+}
+
+/// Legacy `handleResizePointerMove`: scale = cursor-to-anchor distance over
+/// the unscaled diagonal (clamped); the window grows away from the anchor.
+/// Returns the scale and the new top-left corner.
+fn resize_step(corner: i32, anchor: (i32, i32), cursor: (i32, i32), base: (f64, f64)) -> (f64, (i32, i32)) {
+    let dist = ((cursor.0 - anchor.0) as f64).hypot((cursor.1 - anchor.1) as f64);
+    let scale = (dist / base.0.hypot(base.1)).clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1);
+    let (w, h) = ((base.0 * scale).round() as i32, (base.1 * scale).round() as i32);
+    let x = if corner == 0 || corner == 2 { anchor.0 - w } else { anchor.0 };
+    let y = if corner < 2 { anchor.1 - h } else { anchor.1 };
+    (scale, (x, y))
 }
 
 /// Re-run hide-on-pause after playback or its settings changed.
@@ -356,6 +462,22 @@ mod tests {
         assert!(!skips_taskbar());
         assert!(while_creating_widget(skips_taskbar));
         assert!(!skips_taskbar());
+    }
+
+    #[test]
+    fn resize_from_a_corner_keeps_the_opposite_corner_fixed() {
+        let base = (360.0_f64, 110.0_f64);
+        // se: the anchor is the top-left, which stays the origin
+        let (scale, origin) = resize_step(3, (100, 100), (100 + 540, 100 + 165), base);
+        assert!((scale - 1.5).abs() < 0.01, "{scale}");
+        assert_eq!(origin, (100, 100));
+        // nw: the anchor is the bottom-right; the origin moves by the new size
+        let (scale, origin) = resize_step(0, (1000, 500), (1000 - 360, 500 - 110), base);
+        assert!((scale - 1.0).abs() < 1e-9);
+        assert_eq!(origin, (640, 390));
+        // clamped to SIZE_SCALE_RANGE
+        assert_eq!(resize_step(3, (0, 0), (0, 0), base).0, SIZE_SCALE_RANGE.0);
+        assert_eq!(resize_step(3, (0, 0), (5000, 0), base).0, SIZE_SCALE_RANGE.1);
     }
 
     #[test]

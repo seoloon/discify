@@ -1,11 +1,11 @@
 //! Win32 bits winit does not expose: keeping the widget out of the taskbar
-//! and Alt-Tab (`WS_EX_TOOLWINDOW`).
+//! and Alt-Tab (`WS_EX_TOOLWINDOW`), and the screen cursor position.
 use slint::winit_030::winit;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, STYLESTRUCT, SetWindowLongPtrW, WM_STYLECHANGING, WS_EX_APPWINDOW,
+    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, STYLESTRUCT, SetWindowLongPtrW, WM_STYLECHANGING, WS_EX_APPWINDOW,
     WS_EX_TOOLWINDOW,
 };
 
@@ -14,6 +14,12 @@ fn hwnd(window: &winit::window::Window) -> Option<HWND> {
         RawWindowHandle::Win32(h) => Some(HWND(h.hwnd.get() as *mut _)),
         _ => None,
     }
+}
+
+/// Cursor position in physical screen pixels.
+pub fn cursor_pos() -> Option<(i32, i32)> {
+    let mut p = POINT::default();
+    unsafe { GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))
 }
 
 fn tool_style(ex: u32) -> u32 {

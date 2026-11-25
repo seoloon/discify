@@ -1,0 +1,95 @@
+import { Theme, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+import { AlbumArt } from "../components/album_art.slint";
+import { Equalizer } from "../components/equalizer.slint";
+import { Marquee } from "../components/marquee.slint";
+import { ProgressBar } from "../components/progress.slint";
+
+// Boxy preset, docs/design/presets.md § Boxy + reference/presets/boxy.html.
+// 340x170, radius 20: cover + two tiles, full-width bar.
+export component BoxyLayout inherits Card {
+    radius: 20px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            vertical-stretch: 1;
+            if Look.cover-shape != "none": AlbumArt {
+                size: 130px;
+                radius: 14px;
+            }
+            VerticalLayout {
+                spacing: 8px;
+                alignment: center;
+                horizontal-stretch: 1;
+                // Info tile: centred title + artist, gap 4 (line-height 1.2).
+                Rectangle {
+                    height: 61px;
+                    border-radius: 12px;
+                    background: Theme.surface;
+                    VerticalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        alignment: center;
+                        spacing: 4px;
+                        Marquee {
+                            height: 16px * 1.2;
+                            text: Now.title;
+                            active: Now.playing;
+                            font-size: 16px;
+                            font-weight: 700;
+                            text-color: Theme.fg;
+                        }
+                        Marquee {
+                            height: 13px * 1.2;
+                            text: Now.artist;
+                            active: Now.playing;
+                            font-size: 13px;
+                            text-color: Theme.fg2;
+                        }
+                    }
+                }
+                // Meta tile: position, 9-bar equalizer, duration.
+                Rectangle {
+                    height: 61px;
+                    border-radius: 12px;
+                    background: Theme.surface;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        alignment: space-between;
+                        spacing: 8px;
+                        Text {
+                            vertical-alignment: center;
+                            text: Now.position-text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.fg;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Equalizer {
+                                active: Now.playing;
+                                heights: [8px, 18px, 12px, 16px, 7px, 20px, 11px, 15px, 9px];
+                                box-height: 20px;
+                                gap: 3px;
+                            }
+                        }
+                        Text {
+                            vertical-alignment: center;
+                            text: Now.duration-text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.fg2;
+                        }
+                    }
+                }
+            }
+        }
+        ProgressBar {
+            height: 6px;
+            progress: Now.progress;
+        }
+    }
+}

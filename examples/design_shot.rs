@@ -1,12 +1,14 @@
-//! Renders Compact with the design demo data (docs/design/README.md) to
-//! `<out>/mine-<sombre|clair|magic>.png`, for side-by-side checks against
-//! docs/design/reference/presets/compact-*.png:
-//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> sombre [empty]`
-use discify::ui::{Theme, WidgetWindow};
+//! Renders a preset with the design demo data (docs/design/README.md) to
+//! `<out>/mine-<layout>-<sombre|clair|magic>[-<extra>].png`, for side-by-side
+//! checks against docs/design/reference/presets/<layout>-*.png:
+//! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|canvas|vinyl|none|glow|blur]`
+use discify::layouts;
+use discify::ui::{Look, Now, Theme, WidgetWindow};
 use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
-fn cover() -> Image {
-    let n = 164u32;
+/// The design's demo cover: two radial glows over a 140deg gradient.
+fn cover_buffer() -> SharedPixelBuffer<Rgba8Pixel> {
+    let n = 432u32;
     let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(n, n);
     let lerp = |a: f32, b: f32, t: f32| a + (b - a) * t;
     for (i, px) in buf.make_mut_slice().iter_mut().enumerate() {
@@ -16,25 +18,51 @@ fn cover() -> Image {
         for (cx, cy, r, col) in [(0.28, 0.30, 0.46, [255., 184., 107.]), (0.78, 0.72, 0.56, [224., 69., 123.])] {
             let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() / r;
             let a = (1.0 - d).clamp(0.0, 1.0);
-            for k in 0..3 { c[k] = lerp(c[k], col[k], a); }
+            for k in 0..3 {
+                c[k] = lerp(c[k], col[k], a);
+            }
         }
         *px = Rgba8Pixel { r: c[0] as u8, g: c[1] as u8, b: c[2] as u8, a: 255 };
     }
-    Image::from_rgba8(buf)
+    buf
 }
 
 fn main() {
-    let out = std::env::args().nth(1).expect("out dir");
-    let name = std::env::args().nth(2).expect("theme");
+    let arg = |i| std::env::args().nth(i);
+    let out = arg(1).expect("out dir");
+    let layout = arg(2).expect("layout id");
+    let name = arg(3).expect("theme");
+    let extra = arg(4).unwrap_or_default();
     let ui = WidgetWindow::new().unwrap();
-    ui.set_title_text("Neon Tide".into());
-    ui.set_artist("Lumen Park".into());
-    ui.set_position_text("1:47".into());
-    ui.set_duration_text("3:52".into());
-    ui.set_progress(0.46);
-    ui.set_cover(cover());
-    ui.set_has_cover(true);
-    ui.set_has_track(std::env::args().nth(3).as_deref() != Some("empty"));
+    let (w, h) = layouts::window_size(&layout);
+    ui.set_layout(layouts::find(&layout).into());
+    ui.set_base_width(w as f32);
+    ui.set_base_height(h as f32);
+    let cover = cover_buffer();
+    let now = ui.global::<Now>();
+    now.set_title("Neon Tide".into());
+    now.set_artist("Lumen Park".into());
+    now.set_position_text("1:47".into());
+    now.set_duration_text("3:52".into());
+    now.set_progress(0.46);
+    now.set_cover(Image::from_rgba8(cover.clone()));
+    now.set_has_cover(true);
+    now.set_has_track(extra != "empty");
+    let look = ui.global::<Look>();
+    if ["canvas", "vinyl", "none"].contains(&extra.as_str()) {
+        look.set_cover_shape(extra.as_str().into());
+    }
+    look.set_glow(extra == "glow");
+    look.set_blur(extra == "blur");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_raw(cover.width(), cover.height(), cover.as_bytes().to_vec())
+        .unwrap()
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    if let Some(b) = discify::cover_fx::blurred(png.get_ref()) {
+        look.set_blurred(Image::from_rgba8(b));
+        look.set_has_blurred(true);
+    }
     let t = ui.global::<Theme>();
     t.set_opacity(1.0);
     t.set_light(name == "clair");
@@ -46,7 +74,9 @@ fn main() {
     slint::Timer::single_shot(std::time::Duration::from_millis(600), move || {
         let ui = weak.unwrap();
         let snap = ui.window().take_snapshot().unwrap();
-        image::save_buffer(format!("{out}/mine-{name}{}.png", std::env::args().nth(3).map_or(String::new(), |a| format!("-{a}"))), snap.as_bytes(), snap.width(), snap.height(), image::ExtendedColorType::Rgba8).unwrap();
+        let suffix = if extra.is_empty() { String::new() } else { format!("-{extra}") };
+        let path = format!("{out}/mine-{layout}-{name}{suffix}.png");
+        image::save_buffer(path, snap.as_bytes(), snap.width(), snap.height(), image::ExtendedColorType::Rgba8).unwrap();
         slint::quit_event_loop().unwrap();
     });
     slint::run_event_loop_until_quit().unwrap();
