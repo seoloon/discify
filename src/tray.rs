@@ -7,7 +7,7 @@ use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegG
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
 use windows::core::w;
 
-use crate::{settings, widget_window};
+use crate::{settings, settings_window, widget_window};
 
 struct Tray {
     _icon: TrayIcon,
@@ -112,11 +112,10 @@ fn on_menu(id: &str) {
     match id {
         "show_widget" => widget_window::show(),
         "hide_widget" => widget_window::hide(),
-        // shortcut: no settings window until Task 6.
-        "open_settings" => eprintln!("tray: settings window not implemented yet"),
+        "open_settings" => settings_window::show(),
         "toggle_lock" => toggle_check(|t| &t.lock, widget_window::set_locked),
         "toggle_click_through" => toggle_check(|t| &t.click_through, widget_window::set_click_through),
-        "toggle_funky" => toggle_check(|t| &t.funky, set_funky),
+        "toggle_funky" => toggle_check(|t| &t.funky, set_funky_mode),
         "quit" => {
             widget_window::save_position();
             // Drop the icon now so no ghost icon stays in the tray.
@@ -125,27 +124,32 @@ fn on_menu(id: &str) {
         }
         _ => {}
     }
+    settings_window::refresh();
 }
 
 /// Flip Funky Mode (hotkey). The overlay itself is Task 7.
 pub fn toggle_funky() {
-    let next = !settings::load().appearance.funky_mode;
-    if set_funky(next) {
-        set_funky_checked(next);
+    if set_funky_mode(!settings::load().appearance.funky_mode) {
+        sync();
+        settings_window::refresh();
     }
 }
 
-fn set_funky(enabled: bool) -> bool {
+/// The one path that turns Funky Mode on/off (tray, hotkey, settings window).
+pub fn set_funky_mode(enabled: bool) -> bool {
     settings::update(|s| s.appearance.funky_mode = enabled)
         .inspect_err(|e| eprintln!("tray: funky mode not saved: {e}"))
         .is_ok()
 }
 
-/// Keep the tray checkbox truthful when Funky Mode changes elsewhere.
-pub fn set_funky_checked(checked: bool) {
+/// Keep the checkboxes truthful after a change made elsewhere.
+pub fn sync() {
+    let s = settings::load();
     TRAY.with_borrow(|t| {
         if let Some(t) = t {
-            t.funky.set_checked(checked);
+            t.lock.set_checked(s.window.locked);
+            t.click_through.set_checked(s.window.click_through);
+            t.funky.set_checked(s.appearance.funky_mode);
         }
     });
 }

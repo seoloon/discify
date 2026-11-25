@@ -2,7 +2,7 @@
 //! click-through, position persistence, layout size and uniform corner
 //! resize. Port of legacy `window/{widget,position}.rs`, `widget/App.svelte`
 //! and `spotify/playback.rs`'s hide-on-pause.
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
@@ -20,7 +20,8 @@ const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 const REVEAL_ANIM: Duration = Duration::from_millis(240);
 
 thread_local! {
-    static UI: OnceCell<WidgetWindow> = const { OnceCell::new() };
+    /// Replaced by `rebuild`.
+    static UI: RefCell<Option<WidgetWindow>> = const { RefCell::new(None) };
     static AUTO_HIDE: RefCell<AutoHide> = RefCell::new(AutoHide::default());
     static AUTO_HIDE_TIMER: Timer = Timer::default();
     static FADE_TIMER: Timer = Timer::default();
@@ -64,15 +65,15 @@ pub fn create() -> Result<WidgetWindow, slint::PlatformError> {
 }
 
 pub(crate) fn with_ui<R>(f: impl FnOnce(&WidgetWindow) -> R) -> Option<R> {
-    UI.with(|ui| ui.get().map(f))
+    UI.with_borrow(|ui| ui.as_ref().map(f))
 }
 
 fn with_winit<R>(f: impl FnOnce(&winit::window::Window) -> R) -> Option<R> {
     with_ui(|ui| ui.window().with_winit_window(f)).flatten()
 }
 
-/// Apply saved settings, wire callbacks and show the widget. Call once,
-/// before the event loop runs.
+/// Apply saved settings, wire callbacks and show the widget. Called at
+/// startup and by `rebuild`.
 pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
     let s = settings::load();
     ui.set_locked(s.window.locked);
@@ -129,10 +130,22 @@ pub fn init(ui: WidgetWindow) -> Result<(), slint::PlatformError> {
     })
     .map_err(|e| slint::PlatformError::Other(e.to_string()))?;
 
-    UI.with(|cell| {
-        let _ = cell.set(ui);
-    });
+    UI.with_borrow_mut(|cell| *cell = Some(ui));
     Ok(())
+}
+
+/// « Recharger le widget » (legacy `widget::reload`): save the position, drop
+/// the window and build a fresh one, shown. The caller re-binds the data
+/// (`app::rebind`).
+pub fn rebuild() -> Result<(), slint::PlatformError> {
+    save_position();
+    RESIZE.set(None);
+    FADE_TIMER.with(Timer::stop);
+    AUTO_HIDE.with_borrow_mut(|a| a.manual(Instant::now()));
+    if let Some(old) = UI.with_borrow_mut(Option::take) {
+        let _ = old.hide();
+    }
+    init(create()?)
 }
 
 /// Seek position for a 0..1 bar fraction; `None` for NaN/infinite input.
@@ -229,6 +242,26 @@ pub fn set_click_through(enabled: bool) -> bool {
     true
 }
 
+/// Returns false (nothing changed) if the setting could not be saved.
+pub fn set_resizable(enabled: bool) -> bool {
+    if let Err(e) = settings::update(|s| s.window.resizable = enabled) {
+        eprintln!("widget: resizable not saved: {e}");
+        return false;
+    }
+    with_ui(|ui| ui.set_resizable(enabled));
+    true
+}
+
+/// « Taille d'origine »: `size_scale` back to 1, saved and applied.
+pub fn reset_scale() -> bool {
+    if let Err(e) = settings::try_update(|s| s.window.set_size_scale(1.0)) {
+        eprintln!("widget: size not saved: {e}");
+        return false;
+    }
+    set_scale(1.0);
+    true
+}
+
 /// Live uniform scale (clamped); persisting `size_scale` is the caller's job.
 pub fn set_scale(scale: f64) {
     SCALE.set(scale.clamp(SIZE_SCALE_RANGE.0, SIZE_SCALE_RANGE.1));
@@ -313,7 +346,7 @@ fn resize_moved() {
 /// Persist the final scale once, on release.
 fn resize_ended() {
     let Some(r) = RESIZE.take() else { return };
-    if let Err(e) = settings::update(|s| s.window.size_scale = r.scale) {
+    if let Err(e) = settings::try_update(|s| s.window.set_size_scale(r.scale)) {
         eprintln!("widget: size not saved: {e}");
     }
 }

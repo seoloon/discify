@@ -8,6 +8,8 @@ import "../assets/fonts/SpaceGrotesk-Bold.ttf";
 import "../assets/fonts/JetBrainsMono-Medium.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
 
+// Settings accent swatch (Tokens.accent-swatches).
+export struct Swatch { hex: string, color: color, name: string }
 export struct WidgetTheme { bg: color, fg: color, fg2: color, surface: color, line: color, track: color }
 // tokens.json > widget.overrides.shell (Shell has its own full theme).
 export struct ShellTheme { bg: color, fg: color, fg2: color, dim: color, surface: color, line: color }
@@ -88,7 +90,7 @@ export global Tokens {
     // The reference PNGs are Chrome's native range input with accent-color.
     out property <color> set-track-rest: #EFEFEF;
     out property <color> set-track-rim: #B2B2B2;
-    out property <[{ hex: string, color: color, name: string }]> accent-swatches: [
+    out property <[Swatch]> accent-swatches: [
         { hex: "#e2a355", color: #E2A355, name: "Ambre" },
         { hex: "#a78bfa", color: #A78BFA, name: "Lilas" },
         { hex: "#4ade80", color: #4ADE80, name: "Vert" },

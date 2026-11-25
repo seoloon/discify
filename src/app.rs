@@ -10,6 +10,7 @@ use crate::media::{self, Snapshot};
 use crate::palette::{self, Palette};
 use crate::settings::{self, AppearanceSettings};
 use crate::ui::{Look, Now, Theme, Tokens, WidgetWindow};
+use crate::settings_window;
 use crate::widget_window::{self, with_ui};
 use slint::ComponentHandle;
 
@@ -33,6 +34,9 @@ struct State {
     snapshot: Option<Snapshot>,
     palette: Option<Palette>,
     vinyl: Option<Buffer>,
+    /// Kept so a rebuilt widget window (and the settings window) get them back.
+    cover: Option<Image>,
+    blurred: Option<Image>,
     /// `cover_shape == "vinyl"`, cached so the ticker doesn't read settings.
     spin: bool,
 }
@@ -84,34 +88,61 @@ fn decode_cover(bytes: &[u8]) -> Option<Cover> {
 
 /// `cover`: `None` = unchanged, `Some(None)` = no/undecodable cover.
 fn on_snapshot(snap: Snapshot, cover: Option<Option<Cover>>) {
-    with_ui(|ui| {
-        let now = ui.global::<Now>();
-        let track = snap.track.as_ref();
-        now.set_has_track(track.is_some());
-        now.set_title(track.map_or("", |t| t.title.as_str()).into());
-        now.set_artist(track.map_or("", |t| t.artist.as_str()).into());
-        now.set_duration_text(format_duration(track.map_or(Duration::ZERO, |t| t.duration)).into());
-        now.set_playing(snap.playing);
+    STATE.with_borrow_mut(|s| {
         if let Some(cover) = cover {
-            let look = ui.global::<Look>();
-            now.set_has_cover(cover.is_some());
-            look.set_has_blurred(cover.as_ref().is_some_and(|c| c.blurred.is_some()));
-            let (image, palette, blurred, vinyl) = match cover {
-                Some(c) => (Image::from_rgba8(c.image), c.palette, c.blurred.map(Image::from_rgba8), Some(c.vinyl)),
-                None => (Image::default(), None, None, None),
+            (s.cover, s.palette, s.blurred, s.vinyl) = match cover {
+                Some(c) => (Some(Image::from_rgba8(c.image)), c.palette, c.blurred.map(Image::from_rgba8), Some(c.vinyl)),
+                None => (None, None, None, None),
             };
-            now.set_cover(image);
-            look.set_blurred(blurred.unwrap_or_default());
-            STATE.with_borrow_mut(|s| {
-                s.palette = palette;
-                s.vinyl = vinyl;
-            });
         }
+        s.snapshot = Some(snap);
     });
-    STATE.with_borrow_mut(|s| s.snapshot = Some(snap));
+    rebind();
+    widget_window::reevaluate_auto_hide();
+    settings_window::refresh();
+}
+
+/// Push the current track, cover and theme to the widget window; also after
+/// `widget_window::rebuild` replaced it.
+pub fn rebind() {
+    STATE.with_borrow(|s| {
+        with_ui(|ui| {
+            let now = ui.global::<Now>();
+            let track = s.snapshot.as_ref().and_then(|s| s.track.as_ref());
+            now.set_has_track(track.is_some());
+            now.set_title(track.map_or("", |t| t.title.as_str()).into());
+            now.set_artist(track.map_or("", |t| t.artist.as_str()).into());
+            now.set_duration_text(format_duration(track.map_or(Duration::ZERO, |t| t.duration)).into());
+            now.set_playing(s.snapshot.as_ref().is_some_and(|s| s.playing));
+            now.set_has_cover(s.cover.is_some());
+            now.set_cover(s.cover.clone().unwrap_or_default());
+            let look = ui.global::<Look>();
+            look.set_has_blurred(s.blurred.is_some());
+            look.set_blurred(s.blurred.clone().unwrap_or_default());
+        });
+    });
     apply_theme();
     visibility_changed();
-    widget_window::reevaluate_auto_hide();
+}
+
+/// What the settings window's « en cours » card and Sources rows show.
+pub struct NowPlaying {
+    pub title: Option<String>,
+    pub source: Option<media::Source>,
+    pub cover: Option<Image>,
+    pub sources: [media::SourceStatus; 4],
+}
+
+pub fn now_playing() -> NowPlaying {
+    STATE.with_borrow(|s| {
+        let snap = s.snapshot.as_ref();
+        NowPlaying {
+            title: snap.and_then(|s| s.track.as_ref()).map(|t| t.title.clone()),
+            source: snap.and_then(|s| s.source),
+            cover: s.cover.clone(),
+            sources: snap.map(|s| s.sources).unwrap_or_default(),
+        }
+    })
 }
 
 pub fn is_playing() -> bool {

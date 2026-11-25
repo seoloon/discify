@@ -7,6 +7,7 @@ pub mod layouts;
 pub mod media;
 pub mod palette;
 pub mod settings;
+pub mod settings_window;
 pub mod tray;
 pub mod widget_window;
 mod win32;

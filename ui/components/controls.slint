@@ -141,6 +141,9 @@ export component SliderRow {
     accessible-action-decrement => {
         set(value - step);
     }
+    accessible-action-set-value(v) => {
+        set(v.to-float());
+    }
 
     function set(v: float) {
         let stepped = clamp(round((v - minimum) / step) * step + minimum, minimum, maximum);
