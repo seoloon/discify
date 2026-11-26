@@ -17,10 +17,8 @@ pub struct Waveform {
     pub loud: f32,
     /// A bass onset peaked: its strength (`onset::Onsets::push`); 0 = none.
     pub onset: f32,
-    /// With an onset: the tempo estimate (BPM); 0 = none yet.
-    pub bpm: f32,
 }
 
 impl Waveform {
-    pub const FLAT: Waveform = Waveform { bands: [0.0; analysis::BANDS], rms: 0.0, loud: 0.0, onset: 0.0, bpm: 0.0 };
+    pub const FLAT: Waveform = Waveform { bands: [0.0; analysis::BANDS], rms: 0.0, loud: 0.0, onset: 0.0 };
 }

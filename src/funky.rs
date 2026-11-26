@@ -657,28 +657,85 @@ fn rgb(hex: &str) -> Option<[u8; 3]> {
 /// The latest from the audio capture (`hear`), taken by `Run::draw`.
 #[derive(Default)]
 struct Ear {
-    /// When the last frame came; none come during silence.
-    at: Option<Instant>,
+    /// When the last frame came (s); none come during silence.
+    at: Option<f64>,
     loud: f32,
     /// An onset not drawn yet.
     onset: Option<f32>,
-    /// The latest tempo estimate.
+    /// This track's onset times (s), the last `TEMPO_MEMORY`.
+    times: Vec<f64>,
+    /// Their tempo; `None` = no clear beat (yet): the pseudo-BPM.
     bpm: Option<f32>,
+}
+
+/// Onsets this recent feed the tempo estimate (s).
+const TEMPO_MEMORY: f64 = 8.0;
+
+impl Ear {
+    /// A capture frame at `now` (s).
+    fn hear(&mut self, now: f64, w: &audio::Waveform) {
+        self.at = Some(now);
+        self.loud = w.loud;
+        if w.onset > 0.0 {
+            self.onset = Some(w.onset);
+            self.times.retain(|&t| now - t < TEMPO_MEMORY);
+            self.times.push(now);
+            self.bpm = audio::onset::tempo(&self.times);
+        }
+    }
+
+    /// A new track: its tempo starts from scratch.
+    fn forget(&mut self) {
+        self.times.clear();
+        self.bpm = None;
+    }
 }
 
 /// One frame from the audio capture (~60/s while it hears sound).
 pub fn hear(w: &audio::Waveform) {
     RUN.with_borrow_mut(|r| {
         let Some(r) = r else { return };
-        r.ear.at = Some(Instant::now());
-        r.ear.loud = w.loud;
-        if w.onset > 0.0 {
-            r.ear.onset = Some(w.onset);
-        }
-        if w.bpm > 0.0 {
-            r.ear.bpm = Some(w.bpm);
-        }
+        let now = r.epoch.elapsed().as_secs_f64();
+        r.ear.hear(now, w);
     });
+}
+
+/// Overlay opacity: a ramp `FADE` long from `from` (at `start`, s) to `to`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fade {
+    start: f64,
+    from: f32,
+    to: f32,
+}
+
+impl Fade {
+    pub const OUT: Fade = Fade { start: 0.0, from: 0.0, to: 0.0 };
+
+    pub fn level(&self, now: f64) -> f32 {
+        self.from + (self.to - self.from) * (((now - self.start) / FADE.as_secs_f64()).clamp(0.0, 1.0) as f32)
+    }
+
+    /// Head in (`on`) or out from the current level, never with a step.
+    pub fn toward(&mut self, now: f64, on: bool) {
+        let to = if on { 1.0 } else { 0.0 };
+        if to != self.to {
+            *self = Fade { start: now, from: self.level(now), to };
+        }
+    }
+}
+
+/// Whether the overlays show: while playing, and with a listened app only
+/// while it is heard (silence fades out). Windows animations off: still
+/// mode only breathes, following `playing` alone.
+pub fn visible(playing: bool, reduced: bool, listening: bool, fresh: bool) -> bool {
+    playing && (reduced || !listening || fresh)
+}
+
+/// The beat clock after a track change or play/pause: re-anchored on the
+/// track position (legacy `phaseDelayMs`) only while nothing shows (`level`
+/// 0), so the motion never teleports on screen.
+pub fn reanchor(bars: f64, level: f32, position_secs: f64, bpm: f32, speed: f32) -> f64 {
+    if level == 0.0 { bars_at(position_secs, bpm, speed) } else { bars }
 }
 
 /// Funky Mode is on (its overlays exist).
@@ -708,8 +765,8 @@ struct Run {
     nudge: f64,
     drawn: Instant,
     ear: Ear,
-    /// Start, from, to.
-    fade: (Instant, f32, f32),
+    /// Overlay opacity.
+    fade: Fade,
     /// The last frame was rendered with some opacity.
     shown: bool,
     impacts: Impacts,
@@ -771,7 +828,7 @@ pub fn sync(enabled: bool) {
             nudge: 0.0,
             drawn: now,
             ear: Ear::default(),
-            fade: (now, 0.0, 0.0),
+            fade: Fade::OUT,
             shown: false,
             impacts: Impacts::default(),
             epoch: now,
@@ -909,18 +966,16 @@ pub fn refresh() {
         let Some(run) = r else { return (false, false) };
         run.cfg = Config::load();
         run.palette = p.palette.as_ref().and_then(|p| Some([rgb(&p.accent)?, rgb(&p.dominant)?, rgb(&p.secondary)?]));
-        let level = run.fade_level(now);
+        // The fade itself follows in `draw` (`visible`), ramping from the current level.
+        let level = run.fade.level((now - run.epoch).as_secs_f64());
+        if p.key != run.key || p.playing != run.playing {
+            run.bars = reanchor(run.bars, level, p.position.as_secs_f64(), run.bpm, run.cfg.tuning.speed);
+        }
         if p.key != run.key {
+            // The tempo glides to the new track's (estimate or pseudo-BPM).
             run.pseudo = pseudo_bpm(p.key.as_deref().unwrap_or("idle"));
-            if !audio::listening() {
-                run.bpm = run.pseudo; // hidden by the fade; an estimate glides instead
-            }
+            run.ear.forget();
             run.key = p.key;
-            run.bars = bars_at(p.position.as_secs_f64(), run.bpm, run.cfg.tuning.speed);
-            run.fade = (now, 0.0, if p.playing { 1.0 } else { 0.0 });
-        } else if p.playing != run.playing {
-            run.bars = bars_at(p.position.as_secs_f64(), run.bpm, run.cfg.tuning.speed);
-            run.fade = (now, level, if p.playing { 1.0 } else { 0.0 });
         }
         run.playing = p.playing;
         (!run.overlays.is_empty(), run.cfg.lasers != run.full)
@@ -972,11 +1027,6 @@ fn tick() {
 }
 
 impl Run {
-    fn fade_level(&self, now: Instant) -> f32 {
-        let (start, from, to) = self.fade;
-        from + (to - from) * ((now - start).as_secs_f32() / FADE.as_secs_f32()).min(1.0)
-    }
-
     fn next_random(&mut self) -> u32 {
         self.seed ^= self.seed << 13;
         self.seed ^= self.seed >> 17;
@@ -991,24 +1041,20 @@ impl Run {
         let dt = (now - self.drawn).as_secs_f64().min(0.25);
         self.drawn = now;
         // Capture on: follow the audio. Off, failed, or the app was never heard: the pseudo-BPM clock.
+        let secs = (now - self.epoch).as_secs_f64();
         let listening = audio::listening();
-        let fresh = self.ear.at.is_some_and(|at| now - at < SILENCE);
+        let fresh = self.ear.at.is_some_and(|at| secs - at < SILENCE.as_secs_f64());
         let onset = self.ear.onset.take().filter(|_| fresh);
         let heard = listening.then_some(Heard { loud: if fresh { self.ear.loud } else { 0.0 }, onset });
-        let target = if listening { self.ear.bpm.unwrap_or(self.bpm) } else { self.pseudo };
+        let target = if listening { self.ear.bpm.unwrap_or(self.pseudo) } else { self.pseudo };
         self.bpm += (target - self.bpm) * (dt / BPM_GLIDE).min(1.0) as f32;
         self.bars = advance(self.bars, &mut self.nudge, self.bpm, t.speed, dt);
         if onset.is_some() {
             self.nudge = pull(self.bars);
         }
-        let secs = (now - self.epoch).as_secs_f64();
         let d = drive(self.bars, secs, self.bpm, t, self.cfg.strobe, self.reduced, self.playing, heard, &mut self.impacts);
-        // Silence from a listened app: fade out, and back in with the sound.
-        let on = self.playing && (!listening || fresh);
-        if on != (self.fade.2 > 0.0) {
-            self.fade = (now, self.fade_level(now), if on { 1.0 } else { 0.0 });
-        }
-        let master = self.fade_level(now);
+        self.fade.toward(secs, visible(self.playing, self.reduced, listening, fresh));
+        let master = self.fade.level(secs);
         if master > 0.0 || self.shown {
             self.render(&d, master);
         }
@@ -1501,6 +1547,73 @@ mod tests {
             assert!(step >= rate * dt * (1.0 - NUDGE) - 1e-12 && step <= rate * dt * (1.0 + NUDGE) + 1e-12, "{i}: {step}");
             bars = next;
         }
+    }
+
+    #[test]
+    fn play_pause_and_track_changes_reanchor_only_while_nothing_shows() {
+        // Shown (a pause/play blip at full opacity): the motion keeps its phase.
+        assert_eq!(reanchor(5.3, 1.0, 10.0, 120.0, 1.0), 5.3);
+        assert_eq!(reanchor(5.3, 0.01, 10.0, 120.0, 1.0), 5.3);
+        // Faded out: back on the track position (legacy phaseDelayMs).
+        assert_eq!(reanchor(5.3, 0.0, 10.0, 120.0, 1.0), 5.0);
+    }
+
+    #[test]
+    fn still_mode_follows_playing_only() {
+        // Animations off: silence from a listened app does not fade.
+        assert!(visible(true, true, true, false));
+        assert!(!visible(false, true, true, true));
+        // Animations on: silence fades out, sound or no capture shows.
+        assert!(!visible(true, false, true, false));
+        assert!(visible(true, false, true, true) && visible(true, false, false, false));
+        assert!(!visible(false, false, false, true));
+    }
+
+    #[test]
+    fn the_fade_never_steps_whatever_the_skips() {
+        // Target flipped at random every frame (rapid skips, play/pause, silence):
+        // the level moves at most 1/FADE per second, so a full dip takes 0.8 s.
+        let mut fade = Fade::OUT;
+        let mut seed = 9u32;
+        let dt = 1.0 / 60.0;
+        let mut prev = fade.level(0.0);
+        let max = dt / FADE.as_secs_f64();
+        for i in 1..1200 {
+            let now = i as f64 * dt;
+            fade.toward(now, !xorshift(&mut seed).is_multiple_of(3));
+            let level = fade.level(now);
+            assert!(f64::from((level - prev).abs()) <= max + 1e-5, "{i}: {prev} -> {level}");
+            prev = level;
+        }
+        // Heading the same way again changes nothing; a reversal starts from the current level.
+        let mut fade = Fade::OUT;
+        fade.toward(0.0, true);
+        fade.toward(0.2, true);
+        assert!(close(fade.level(0.2), 0.5));
+        fade.toward(0.2, false);
+        assert!(close(fade.level(0.2), 0.5) && close(fade.level(0.3), 0.375) && fade.level(0.6) == 0.0);
+    }
+
+    #[test]
+    fn a_new_track_or_no_clear_beat_falls_back_to_the_pseudo_bpm() {
+        let onset = audio::Waveform { onset: 1.0, ..audio::Waveform::FLAT };
+        let mut ear = Ear::default();
+        for i in 0..10 {
+            ear.hear(i as f64 * 0.5, &onset);
+        }
+        assert!(ear.bpm.is_some_and(|b| (b - 120.0).abs() < 1.0), "{:?}", ear.bpm);
+        ear.forget();
+        assert_eq!(ear.bpm, None, "new track: no stale tempo");
+        ear.hear(10.0, &onset);
+        ear.hear(10.5, &onset);
+        assert_eq!(ear.bpm, None, "the old onsets are gone too");
+        // A beatless stretch: once the old onsets age out, the estimate clears.
+        for i in 0..10 {
+            ear.hear(20.0 + i as f64 * 0.5, &onset);
+        }
+        assert!(ear.bpm.is_some());
+        ear.hear(40.0, &onset);
+        assert_eq!(ear.bpm, None);
     }
 
     #[test]

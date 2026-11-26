@@ -34,8 +34,6 @@ const ACTIVATE_TIMEOUT: Duration = Duration::from_secs(2);
 const STALE: Duration = Duration::from_millis(100);
 /// `analysis::agc` level on attach: typical music, so the first frames are sane.
 const AGC_START: f32 = 0.1;
-/// Onsets this recent feed the tempo estimate (s).
-const TEMPO_MEMORY: f64 = 8.0;
 
 /// See `listening`.
 static LISTENING: AtomicBool = AtomicBool::new(false);
@@ -69,13 +67,12 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
     let mut samples = vec![0.0f32; WINDOW];
     let mut last_packet = Instant::now();
     // Per source app, kept across pause/resume (`None` in between): the AGC
-    // level, the loudness peak, whether it was heard, its onsets.
+    // level, the loudness peak, whether it was heard, the onset detector.
     let mut source: Option<u32> = None;
     let mut loudness = AGC_START;
     let mut peak = 0.0f32;
     let mut heard = false;
     let mut onsets = Onsets::default();
-    let mut beats: Vec<f64> = Vec::new();
     let start = Instant::now();
     let mut scaled = vec![0.0f32; WINDOW];
     let mut wave = Waveform::FLAT;
@@ -107,7 +104,6 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
             if want.is_some() && want != source {
                 source = want;
                 (loudness, peak, heard, onsets) = (AGC_START, 0.0, false, Onsets::default());
-                beats.clear();
             }
         }
         if let Some(pid) = want.filter(|_| cap.is_none() && Instant::now() >= retry_at) {
@@ -159,14 +155,7 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
         heard |= cap.is_some() && wave.rms > 0.0;
         wave.loud = onset::loudness(&mut peak, wave.rms);
         let t = (now - start).as_secs_f64();
-        (wave.onset, wave.bpm) = match onsets.push(t, bass) {
-            Some(strength) => {
-                beats.retain(|&b| t - b < TEMPO_MEMORY);
-                beats.push(t);
-                (strength, onset::tempo(&beats).unwrap_or(0.0))
-            }
-            None => (0.0, 0.0),
-        };
+        wave.onset = onsets.push(t, bass).unwrap_or(0.0);
         if was_flat && wave == Waveform::FLAT {
             continue; // silence: the flat frame was already sent
         }
