@@ -1,7 +1,7 @@
 import { Theme, Tokens, Look, Now } from "../theme.slint";
 import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
-import { Equalizer } from "../components/equalizer.slint";
+import { Waveform } from "../components/waveform.slint";
 import { Marquee } from "../components/marquee.slint";
 import { ProgressBar } from "../components/progress.slint";
 
@@ -14,7 +14,7 @@ component TrafficLight inherits Rectangle {
 }
 
 // macOS preset, docs/design/presets.md § macOS + reference/presets/macos.html.
-// 340x122, radius 14: window title bar (traffic lights, title, equalizer).
+// 340x122, radius 14: window title bar (traffic lights, title, waveform).
 export component MacosLayout inherits Card {
     radius: 14px;
     fill: Theme.macos-bg;
@@ -30,7 +30,7 @@ export component MacosLayout inherits Card {
                 background: Theme.macos-line;
             }
             // Grid of three equal columns (padding 0 12): lights left, title
-            // centred on the bar, equalizer right.
+            // centred on the bar, waveform right.
             Text {
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -67,9 +67,8 @@ export component MacosLayout inherits Card {
                 }
                 VerticalLayout {
                     alignment: center;
-                    Equalizer {
-                        active: Now.playing;
-                        heights: [6px, 12px, 8px, 10px];
+                    Waveform {
+                        bands: Now.wave4;
                         box-height: 12px;
                         bar-width: 2.5px;
                     }

@@ -24,9 +24,17 @@ pub fn blurred(bytes: &[u8]) -> Option<Buffer> {
 }
 
 /// Square `size`px copy of the cover, the source for vinyl frames.
-pub fn vinyl_source(img: &image::RgbaImage, size: u32) -> Buffer {
+pub fn vinyl_source(img: &impl image::GenericImageView<Pixel = image::Rgba<u8>>, size: u32) -> Buffer {
     let img = imageops::resize(img, size, size, FilterType::Triangle);
     Buffer::clone_from_slice(img.as_raw(), size, size)
+}
+
+/// `src` (a vinyl source) scaled to `size`px.
+pub fn resized(src: &Buffer, size: u32) -> Buffer {
+    match image::ImageBuffer::<image::Rgba<u8>, &[u8]>::from_raw(src.width(), src.height(), src.as_bytes()) {
+        Some(view) => vinyl_source(&view, size),
+        None => src.clone(), // unreachable: the buffer always holds w x h pixels
+    }
 }
 
 /// `src` rotated clockwise by `degrees` around its centre (bilinear);
@@ -86,6 +94,12 @@ mod tests {
         // brightness(0.55): 200 -> 110
         assert!((105..=115).contains(&px.r), "{px:?}");
         assert_eq!(px.a, 255);
+    }
+
+    #[test]
+    fn resized_scales_a_vinyl_source() {
+        let out = resized(&Buffer::new(256, 256), 82);
+        assert_eq!((out.width(), out.height()), (82, 82));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 import { Theme, Look, Now } from "../theme.slint";
 import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
-import { Equalizer } from "../components/equalizer.slint";
+import { Waveform } from "../components/waveform.slint";
 import { Marquee } from "../components/marquee.slint";
 import { ProgressBar } from "../components/progress.slint";
 
@@ -50,7 +50,7 @@ export component BoxyLayout inherits Card {
                         }
                     }
                 }
-                // Meta tile: position, 9-bar equalizer, duration.
+                // Meta tile: position, 9-band waveform, duration.
                 Rectangle {
                     height: 61px;
                     border-radius: 12px;
@@ -69,9 +69,8 @@ export component BoxyLayout inherits Card {
                         }
                         VerticalLayout {
                             alignment: center;
-                            Equalizer {
-                                active: Now.playing;
-                                heights: [8px, 18px, 12px, 16px, 7px, 20px, 11px, 15px, 9px];
+                            Waveform {
+                                bands: Now.wave9;
                                 box-height: 20px;
                                 gap: 3px;
                             }

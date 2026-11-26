@@ -1,7 +1,7 @@
 import { Theme, Tokens, Look, Now } from "../theme.slint";
 import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
-import { Equalizer } from "../components/equalizer.slint";
+import { Waveform } from "../components/waveform.slint";
 import { Marquee } from "../components/marquee.slint";
 import { ProgressBar } from "../components/progress.slint";
 
@@ -57,9 +57,8 @@ export component CompactLayout inherits Card {
                 VerticalLayout {
                     padding-top: 4px;
                     alignment: start;
-                    Equalizer {
-                        active: Now.playing;
-                        heights: [7px, 14px, 9px, 12px];
+                    Waveform {
+                        bands: Now.wave4;
                         box-height: 14px;
                     }
                 }

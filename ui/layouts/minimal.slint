@@ -1,7 +1,7 @@
 import { Theme, Look, Now } from "../theme.slint";
 import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
-import { Equalizer } from "../components/equalizer.slint";
+import { Waveform } from "../components/waveform.slint";
 
 // Minimal preset, docs/design/presets.md § Minimal + reference/presets/minimal.html.
 // 300x54 capsule: progress is a ring around a round cover.
@@ -66,9 +66,8 @@ export component MinimalLayout inherits Card {
         }
         VerticalLayout {
             alignment: center;
-            Equalizer {
-                active: Now.playing;
-                heights: [6px, 12px, 8px];
+            Waveform {
+                bands: Now.wave3;
                 box-height: 12px;
             }
         }

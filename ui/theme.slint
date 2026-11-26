@@ -166,4 +166,9 @@ export global Now {
     in-out property <bool> shown: true;
     in-out property <string> position-text;
     in-out property <string> duration-text;
+    // Live waveform reduced per preset (docs/design/presets.md § Où brancher
+    // la waveform), set from Rust (`app::on_waveform`).
+    in-out property <[float]> wave4;
+    in-out property <[float]> wave9;
+    in-out property <[float]> wave3;
 }

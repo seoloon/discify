@@ -1,12 +1,12 @@
 import { Theme, Tokens, Look, Now } from "../theme.slint";
 import { Card } from "../components/card.slint";
 import { AlbumArt } from "../components/album_art.slint";
-import { Equalizer } from "../components/equalizer.slint";
+import { Waveform } from "../components/waveform.slint";
 import { Marquee } from "../components/marquee.slint";
 import { ProgressBar } from "../components/progress.slint";
 
 // Gallery preset, docs/design/presets.md § Gallery + reference/presets/gallery.html.
-// 240x350, radius 22: big cover with an equalizer badge, text and bar below.
+// 240x350, radius 22: big cover with a waveform badge, text and bar below.
 export component GalleryLayout inherits Card {
     radius: 22px;
     VerticalLayout {
@@ -23,7 +23,7 @@ export component GalleryLayout inherits Card {
                 shadow-blur: 24px;
                 shadow-y: 10px;
             }
-            // Equalizer badge: bottom-left (10, 10), pill 26 high.
+            // Waveform badge: bottom-left (10, 10), pill 26 high.
             Rectangle {
                 x: 10px;
                 y: parent.height - 10px - self.height;
@@ -31,9 +31,8 @@ export component GalleryLayout inherits Card {
                 height: 26px;
                 border-radius: 13px;
                 background: Tokens.badge-bg;
-                eq := Equalizer {
-                    active: Now.playing;
-                    heights: [6px, 12px, 8px, 11px];
+                eq := Waveform {
+                    bands: Now.wave4;
                     box-height: 12px;
                 }
             }

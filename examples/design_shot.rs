@@ -4,7 +4,7 @@
 //! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|long|playing|canvas|vinyl|none|glow|blur]`
 use discify::layouts;
 use discify::ui::{Look, Now, Theme, WidgetWindow};
-use slint::{Color, ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 /// The design's demo cover: two radial glows over a 140deg gradient.
 fn cover_buffer() -> SharedPixelBuffer<Rgba8Pixel> {
@@ -50,6 +50,11 @@ fn main() {
     now.set_has_cover(true);
     now.set_has_track(extra != "empty");
     now.set_playing(extra == "playing");
+    // Waveform at the design's static bar heights (presets.md, Égaliseur).
+    let wave = |v: &[f32]| ModelRc::new(VecModel::from(v.to_vec()));
+    now.set_wave4(wave(&[0.5, 1.0, 0.64, 0.86]));
+    now.set_wave9(wave(&[0.4, 0.9, 0.6, 0.8, 0.35, 1.0, 0.55, 0.75, 0.45]));
+    now.set_wave3(wave(&[0.5, 1.0, 0.67]));
     let look = ui.global::<Look>();
     if ["canvas", "vinyl", "none"].contains(&extra.as_str()) {
         look.set_cover_shape(extra.as_str().into());

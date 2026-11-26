@@ -1,0 +1,22 @@
+import { Theme } from "../theme.slint";
+
+// Live waveform (src/audio): one bar per band, centred in a `box-height` box,
+// height max(0.15, band) x box (docs/design/presets.md § Où brancher la
+// waveform). Bars: 3px, gap 2, radius 2, accent (§ Commun, Égaliseur).
+export component Waveform {
+    in property <[float]> bands;
+    in property <color> color: Theme.accent;
+    in property <length> box-height;
+    in property <length> bar-width: 3px;
+    in property <length> gap: 2px;
+    width: bands.length * (bar-width + gap) - gap;
+    height: box-height;
+    for band[i] in bands: Rectangle {
+        x: i * (root.bar-width + root.gap);
+        width: root.bar-width;
+        height: max(0.15, band) * root.box-height;
+        y: (root.height - self.height) / 2;
+        border-radius: 2px;
+        background: root.color;
+    }
+}

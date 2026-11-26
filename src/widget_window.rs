@@ -303,6 +303,7 @@ pub fn set_scale(scale: f64) {
 pub fn apply_layout(id: &str) {
     with_ui(|ui| set_layout_props(ui, id));
     apply_scale();
+    app::visibility_changed(); // capture follows the layout (Shell has no waveform)
 }
 
 fn set_layout_props(ui: &WidgetWindow, id: &str) {

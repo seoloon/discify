@@ -1,17 +1,19 @@
 //! Shared playback state and its binding onto the widget's Slint properties.
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use slint::{Color, Image, SharedPixelBuffer, Timer, TimerMode};
+use slint::{Color, Image, Model, ModelRc, SharedPixelBuffer, Timer, TimerMode, VecModel};
 
+use crate::audio::{self, Waveform, analysis};
 use crate::cover_fx::{self, Buffer};
 use crate::media::{self, Snapshot};
 use crate::palette::{self, Palette};
 use crate::settings::{self, AppearanceSettings};
 use crate::ui::{Look, Now, Theme, Tokens, WidgetWindow};
-use crate::settings_window;
 use crate::widget_window::{self, with_ui};
+use crate::{layouts, settings_window};
 use slint::ComponentHandle;
 
 const TICK: Duration = Duration::from_millis(16);
@@ -34,6 +36,9 @@ struct State {
     snapshot: Option<Snapshot>,
     palette: Option<Palette>,
     vinyl: Option<Buffer>,
+    /// `vinyl` at the shown cover's physical size: rotating the 256px
+    /// master costs ~1 ms per frame (6 % of a core at 60 fps).
+    spin_src: Option<Buffer>,
     /// Kept so a rebuilt widget window (and the settings window) get them back.
     cover: Option<Image>,
     blurred: Option<Image>,
@@ -44,6 +49,10 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State::default());
     static TICKER: Timer = Timer::default();
+    /// `Now.wave4/9/3`: the waveform reduced for each preset family.
+    static WAVES: [Rc<VecModel<f32>>; 3] = [4, 9, 3].map(|n| Rc::new(VecModel::from(vec![0.0; n])));
+    /// Capture target channel and the last target sent.
+    static CAPTURE: RefCell<Option<(mpsc::Sender<Option<u32>>, Option<u32>)>> = const { RefCell::new(None) };
 }
 
 /// Start the media backend and forward its snapshots to the UI thread.
@@ -53,6 +62,7 @@ pub fn start() {
     let (tx, rx) = mpsc::channel::<Snapshot>();
     media::spawn(tx);
     apply_sources();
+    start_audio();
     let spawned = std::thread::Builder::new().name("media-ui".into()).spawn(move || {
         let mut last_cover: Option<Vec<u8>> = None;
         for snap in rx {
@@ -67,6 +77,50 @@ pub fn start() {
     if let Err(e) = spawned {
         eprintln!("app: cannot start media bridge: {e}");
     }
+}
+
+/// Start the audio capture (driven by `sync_capture`) and forward its frames
+/// to the UI thread.
+fn start_audio() {
+    let (pid_tx, pid_rx) = mpsc::channel();
+    let (tx, rx) = mpsc::channel::<Waveform>();
+    audio::spawn(pid_rx, tx);
+    CAPTURE.set(Some((pid_tx, None)));
+    let spawned = std::thread::Builder::new().name("audio-ui".into()).spawn(move || {
+        for wave in rx {
+            if slint::invoke_from_event_loop(move || on_waveform(wave)).is_err() {
+                break; // event loop gone
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("app: cannot start audio bridge: {e}");
+    }
+}
+
+fn on_waveform(wave: Waveform) {
+    WAVES.with(|models| {
+        for m in models {
+            for (i, v) in analysis::reduce(&wave.bands, m.row_count()).into_iter().enumerate() {
+                m.set_row_data(i, v);
+            }
+        }
+    });
+}
+
+/// Capture the playing app's audio only while the widget is visible, playing
+/// and shows a waveform (not Shell); a new source pid re-attaches.
+fn sync_capture(run: bool) {
+    let shows_wave = with_ui(|ui| ui.get_layout() != "shell").unwrap_or(false);
+    let pid = STATE.with_borrow(|s| s.snapshot.as_ref().and_then(|s| s.source_pid)).filter(|_| run && shows_wave);
+    CAPTURE.with_borrow_mut(|c| {
+        if let Some((tx, sent)) = c
+            && *sent != pid
+        {
+            *sent = pid;
+            let _ = tx.send(pid); // a dead capture thread just leaves the bars flat
+        }
+    });
 }
 
 /// Push `Settings.sources` to the media thread (live).
@@ -90,6 +144,7 @@ fn decode_cover(bytes: &[u8]) -> Option<Cover> {
 fn on_snapshot(snap: Snapshot, cover: Option<Option<Cover>>) {
     STATE.with_borrow_mut(|s| {
         if let Some(cover) = cover {
+            s.spin_src = None;
             (s.cover, s.palette, s.blurred, s.vinyl) = match cover {
                 Some(c) => (Some(Image::from_rgba8(c.image)), c.palette, c.blurred.map(Image::from_rgba8), Some(c.vinyl)),
                 None => (None, None, None, None),
@@ -120,6 +175,11 @@ pub fn rebind() {
             let look = ui.global::<Look>();
             look.set_has_blurred(s.blurred.is_some());
             look.set_blurred(s.blurred.clone().unwrap_or_default());
+            WAVES.with(|[w4, w9, w3]| {
+                now.set_wave4(ModelRc::from(w4.clone()));
+                now.set_wave9(ModelRc::from(w9.clone()));
+                now.set_wave3(ModelRc::from(w3.clone()));
+            });
         });
     });
     apply_theme();
@@ -184,6 +244,7 @@ pub fn visibility_changed() {
     let shown = widget_window::is_visible();
     with_ui(|ui| ui.global::<Now>().set_shown(shown));
     let run = is_playing() && shown;
+    sync_capture(run);
     TICKER.with(|t| match (run, t.running()) {
         (true, false) => t.start(TimerMode::Repeated, TICK, update_progress),
         (false, true) => t.stop(),
@@ -213,10 +274,19 @@ fn update_progress() {
 
 /// Next vinyl frame. Runs from the ticker, so only while playing and visible;
 /// the paused cover is shown unrotated, like legacy's removed CSS animation.
+/// Skipped when the layout shows no cover (Shell); frames are rotated at the
+/// cover's physical size.
 fn spin_vinyl() {
     thread_local!(static START: Instant = Instant::now());
-    let frame = STATE.with_borrow(|s| {
-        let src = s.vinyl.as_ref().filter(|_| s.spin && is_playing())?;
+    let playing = is_playing();
+    let Some(px) = with_ui(|ui| (layouts::cover_size(&ui.get_layout()) * ui.window().scale_factor() as f64).ceil() as u32) else { return };
+    let frame = STATE.with_borrow_mut(|s| {
+        let master = s.vinyl.as_ref().filter(|_| s.spin && playing && px > 0)?;
+        let px = px.min(master.width());
+        if s.spin_src.as_ref().is_none_or(|b| b.width() != px) {
+            s.spin_src = Some(cover_fx::resized(master, px));
+        }
+        let src = s.spin_src.as_ref()?;
         let turn = START.with(|t| t.elapsed()).as_secs_f32() / VINYL_TURN.as_secs_f32();
         Some(cover_fx::rotated(src, turn.fract() * 360.0))
     });

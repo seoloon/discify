@@ -1,4 +1,5 @@
 pub mod app;
+pub mod audio;
 pub mod autostart;
 pub mod cover_fx;
 pub mod error;
