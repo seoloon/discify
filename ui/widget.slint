@@ -8,6 +8,7 @@ import { ShellLayout } from "layouts/shell.slint";
 import { DiscordLayout } from "layouts/discord.slint";
 import { TurntableLayout } from "layouts/turntable.slint";
 import { CassetteLayout } from "layouts/cassette.slint";
+import { TicketLayout } from "layouts/ticket.slint";
 
 export { Theme, Tokens, Look, Now, Swatch }
 // Built from the same compile root (build.rs); its globals are its own.
@@ -90,6 +91,7 @@ export component WidgetWindow inherits Window {
         if root.layout == "shell": ShellLayout { }
         if root.layout == "discord": DiscordLayout { }
         if root.layout == "cassette": CassetteLayout { }
+        if root.layout == "ticket": TicketLayout { }
         if root.layout == "turntable": TurntableLayout {
             play-pause => {
                 root.play-pause();
