@@ -28,7 +28,7 @@ fn main() {
         "repos" => 0.125,
         _ => 0.0,
     };
-    let p = funky::pulse(bars, t);
+    let p = funky::pulse(bars, t, 1);
     ui.set_halo_pieces(ModelRc::new(VecModel::from(funky::halo_pieces(w, h))));
     ui.set_corner_turns(ModelRc::new(VecModel::from(funky::corner_turns(w, h).to_vec())));
     ui.set_ring(p.ring);
@@ -41,7 +41,7 @@ fn main() {
     ui.set_leds(ModelRc::new(VecModel::from(leds)));
     ui.set_led_levels(ModelRc::new(VecModel::from(levels)));
     ui.set_led_style(state == "led");
-    ui.set_led_bright(funky::led_bright(0.0, t));
+    ui.set_led_bright(funky::led_bright(0.0, t, 1));
     if state == "lasers" {
         ui.set_lasers(true);
         ui.set_ring(0.75);

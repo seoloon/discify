@@ -128,14 +128,31 @@ fn accent(table: &[f32; 8], emphasis: Option<f32>) -> f32 {
     table[0] + (table[6] - table[0]) * k
 }
 
+/// Whether global beat `beat` (0-based) gets its impact when only one beat
+/// in `every` may (see `strobe_every`): with 2, beats 2 and 4, so beat 4
+/// always does.
+fn impact(beat: i64, every: u64) -> bool {
+    (beat + 1).rem_euclid(every.max(1) as i64) == 0
+}
+
 /// Keyframe value of `table` (beat 4 replaced by `beat4`) at `bars`,
-/// eased out after each step like the CSS animation.
-fn keyframes(table: &[f32; 8], beat4: f32, bars: f64) -> f32 {
-    let at = |i: usize| if i % 8 == 6 { beat4 } else { table[i % 8] };
-    let pos = bars.rem_euclid(1.0) * 8.0;
-    let step = (pos as usize).min(7);
-    let (a, b) = (at(step), at(step + 1));
-    a + (b - a) * ease_out((pos - step as f64) as f32)
+/// eased out after each step like the CSS animation. A beat without its
+/// impact (`impact`) stays at the low value, so no jump happens on it.
+fn keyframes(table: &[f32; 8], beat4: f32, bars: f64, every: u64) -> f32 {
+    let at = |s: i64| {
+        let i = s.rem_euclid(8) as usize;
+        if i % 2 == 0 && !impact(s.div_euclid(2), every) {
+            table[i + 1]
+        } else if i == 6 {
+            beat4
+        } else {
+            table[i]
+        }
+    };
+    let pos = bars * 8.0;
+    let step = pos.floor();
+    let (a, b) = (at(step as i64), at(step as i64 + 1));
+    a + (b - a) * ease_out((pos - step) as f32)
 }
 
 /// Brightness scaled by intensity around 1 (the « luminosité max »).
@@ -143,20 +160,21 @@ fn scaled_bright(b: f32, intensity: f32) -> f32 {
     1.0 + (b - 1.0) * intensity
 }
 
-/// The breathing ring at `bars` (funky.md « Pulsation »).
-pub fn pulse(bars: f64, t: Tuning) -> Pulse {
+/// The breathing ring at `bars` (funky.md « Pulsation »), impacts on one
+/// beat in `every` (1 up to 3 beats/s).
+pub fn pulse(bars: f64, t: Tuning, every: u64) -> Pulse {
     let warm4 = t.emphasis.map_or(0.0, |e| (WARM * (e - 1.0) / 0.5).clamp(0.0, 0.6));
     Pulse {
-        ring: keyframes(&RING, accent(&RING, t.emphasis).min(1.0), bars),
-        bright: scaled_bright(keyframes(&BRIGHT, accent(&BRIGHT, t.emphasis), bars), t.intensity),
-        halo: keyframes(&HALO, accent(&HALO, t.emphasis).min(1.0), bars),
-        warm: keyframes(&[0.0; 8], warm4, bars),
+        ring: keyframes(&RING, accent(&RING, t.emphasis).min(1.0), bars, every),
+        bright: scaled_bright(keyframes(&BRIGHT, accent(&BRIGHT, t.emphasis), bars, every), t.intensity),
+        halo: keyframes(&HALO, accent(&HALO, t.emphasis).min(1.0), bars, every),
+        warm: keyframes(&[0.0; 8], warm4, bars, every),
     }
 }
 
 /// LED crown brightness at `bars` (×1.35 on beats, ×2.3 on beat 4).
-pub fn led_bright(bars: f64, t: Tuning) -> f32 {
-    scaled_bright(keyframes(&LED_BRIGHT, accent(&LED_BRIGHT, t.emphasis), bars), t.intensity)
+pub fn led_bright(bars: f64, t: Tuning, every: u64) -> f32 {
+    scaled_bright(keyframes(&LED_BRIGHT, accent(&LED_BRIGHT, t.emphasis), bars, every), t.intensity)
 }
 
 /// WCAG 2.3.1: at most 3 flashes in any second.
@@ -173,13 +191,12 @@ pub fn strobe_every(beats_per_sec: f64) -> u64 {
 pub fn strobe(bars: f64, every: u64, t: Tuning) -> Pulse {
     let beats = bars * 4.0;
     let n = beats.floor();
-    // Global beat counter: with `every` = 2 beats 2 and 4 flash, so beat 4 always does.
-    let flashed = (n as i64 + 1).rem_euclid(every.max(1) as i64) == 0;
+    let flashed = impact(n as i64, every);
     if !flashed || beats - n >= 0.5 {
         return Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
     }
     // The keyframe value at the impact itself.
-    pulse(n / 4.0, t)
+    pulse(n / 4.0, t, 1)
 }
 
 /// Hard safety net for the strobe cap: a flash may only start 1/3 s after the
@@ -225,7 +242,8 @@ pub struct Drive {
     pub motion: Option<f64>,
     /// Beat of the bar for the tempo dots (1..=4), 0 = none.
     pub beat: u8,
-    /// Running beat count (« Aléatoire » changes colours on each).
+    /// Colour step: « Aléatoire » re-rolls when it changes, i.e. on impact
+    /// beats only (at most 3/s); frozen while still.
     pub beats: i64,
     /// Tempo shown by the indicator (BPM x speed).
     pub bpm: f32,
@@ -236,23 +254,30 @@ pub struct Drive {
 /// flash, no motion (funky.md).
 #[allow(clippy::too_many_arguments)]
 pub fn drive(bars: f64, secs: f64, bpm: f32, t: Tuning, strobing: bool, reduced: bool, playing: bool, cap: &mut FlashCap) -> Drive {
-    let beats = (bars * 4.0).floor() as i64;
     let shown_bpm = bpm * t.speed;
     if reduced {
+        // Still: no impact, no colour change (`beats` frozen).
         let b = breathe(secs);
         let pulse = Pulse { ring: b, bright: 1.0, halo: b, warm: 0.0 };
-        return Drive { pulse, led_bright: 1.0, lit: true, motion: None, beat: 0, beats, bpm: shown_bpm };
+        return Drive { pulse, led_bright: 1.0, lit: true, motion: None, beat: 0, beats: 0, bpm: shown_bpm };
     }
+    // Every luminance or hue jump (pulse impact, strobe flash, « Aléatoire »
+    // colour change) happens on one beat in `every`: at most 3 per second.
+    let every = strobe_every(f64::from(shown_bpm) / 60.0);
+    let n = (bars * 4.0).floor() as i64;
     let (pulse, lit) = if strobing {
-        let s = strobe(bars, strobe_every(f64::from(shown_bpm) / 60.0), t);
+        let s = strobe(bars, every, t);
         let lit = cap.gate(secs, s.ring > 0.0);
         (if lit { s } else { Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 } }, lit)
     } else {
-        (pulse(bars, t), true)
+        (pulse(bars, t, every), true)
     };
     let beat = if playing { beat_in_bar(bars) } else { 0 };
-    Drive { pulse, led_bright: led_bright(bars, t), lit, motion: Some(bars), beat, beats, bpm: shown_bpm }
+    // Steps on each impact beat only (n + 1 a multiple of `every`).
+    let beats = (n + 1).div_euclid(every as i64);
+    Drive { pulse, led_bright: led_bright(bars, t, every), lit, motion: Some(bars), beat, beats, bpm: shown_bpm }
 }
+
 /// Windows animations off: slow 6 s breathing, 0.6 → 0.9 → 0.6 (neon.html
 /// `fk-breathe`), for ring and halo alike.
 pub fn breathe(secs: f64) -> f32 {
@@ -726,11 +751,15 @@ fn create(
     let weak = ui.as_weak();
     let spawned = slint::spawn_local(async move {
         let Some(ui) = weak.upgrade() else { return };
-        let Ok(w) = ui.window().winit_window().await else { return };
-        if let Err(e) = w.set_cursor_hittest(false) {
-            eprintln!("funky: click-through failed: {e}");
+        // A topmost window that is not click-through would eat input: hide it.
+        let click_through = match ui.window().winit_window().await {
+            Ok(w) => w.set_cursor_hittest(false).map(|()| win32::make_tool_window(&w)).map_err(|e| e.to_string()),
+            Err(e) => Err(e.to_string()),
+        };
+        if let Err(e) = click_through {
+            eprintln!("funky: click-through failed, overlay hidden: {e}");
+            let _ = ui.hide();
         }
-        win32::make_tool_window(&w);
     });
     if let Err(e) = spawned {
         eprintln!("funky: {e}");
@@ -959,39 +988,39 @@ mod tests {
         let bright = [1.2, 1.0, 1.2, 1.0, 1.2, 1.0, 1.75, 1.0];
         let halo = [0.5, 0.12, 0.5, 0.12, 0.5, 0.12, 1.0, 0.12];
         for i in 0..8 {
-            let p = pulse(i as f64 / 8.0 + 3.0, DEFAULT);
+            let p = pulse(i as f64 / 8.0 + 3.0, DEFAULT, 1);
             assert!(close(p.ring, ring[i]) && close(p.bright, bright[i]) && close(p.halo, halo[i]), "{i}: {p:?}");
         }
-        assert!(pulse(0.75, DEFAULT).warm > 0.0);
-        assert!(close(pulse(0.0, DEFAULT).warm, 0.0));
+        assert!(pulse(0.75, DEFAULT, 1).warm > 0.0);
+        assert!(close(pulse(0.0, DEFAULT, 1).warm, 0.0));
         // Eased out: most of the fall happens early in the step.
-        let early = pulse(1.0 / 16.0, DEFAULT).ring;
+        let early = pulse(1.0 / 16.0, DEFAULT, 1).ring;
         assert!(early < (0.95 + 0.5) / 2.0, "{early}");
     }
 
     #[test]
     fn beat_four_is_a_plain_beat_only_when_emphasis_is_off() {
-        let off = pulse(0.75, OFF);
-        assert_eq!(off, Pulse { warm: 0.0, ..pulse(0.0, OFF) });
-        let on = pulse(0.75, DEFAULT);
+        let off = pulse(0.75, OFF, 1);
+        assert_eq!(off, Pulse { warm: 0.0, ..pulse(0.0, OFF, 1) });
+        let on = pulse(0.75, DEFAULT, 1);
         assert!(on.bright > off.bright && on.halo > off.halo && on.warm > 0.0);
         // The force slider scales only beat 4.
         let strong = Tuning { emphasis: Some(3.0), ..DEFAULT };
-        assert!(pulse(0.75, strong).bright > on.bright);
-        assert_eq!(pulse(0.25, strong), pulse(0.25, DEFAULT));
-        assert!(pulse(0.75, strong).ring <= 1.0 && pulse(0.75, strong).halo <= 1.0);
+        assert!(pulse(0.75, strong, 1).bright > on.bright);
+        assert_eq!(pulse(0.25, strong, 1), pulse(0.25, DEFAULT, 1));
+        assert!(pulse(0.75, strong, 1).ring <= 1.0 && pulse(0.75, strong, 1).halo <= 1.0);
         // Force 100 % with the toggle on looks like the toggle off.
         let flat = Tuning { emphasis: Some(1.0), ..DEFAULT };
-        assert_eq!(pulse(0.75, flat), off);
-        assert!(close(led_bright(0.75, OFF), led_bright(0.0, OFF)));
-        assert!(close(led_bright(0.75, DEFAULT), 2.3));
+        assert_eq!(pulse(0.75, flat, 1), off);
+        assert!(close(led_bright(0.75, OFF, 1), led_bright(0.0, OFF, 1)));
+        assert!(close(led_bright(0.75, DEFAULT, 1), 2.3));
     }
 
     #[test]
     fn intensity_scales_brightness_around_one() {
         let hi = Tuning { intensity: 2.0, ..DEFAULT };
-        assert!(close(pulse(0.0, hi).bright, 1.4));
-        assert!(close(pulse(1.0 / 8.0, hi).bright, 1.0));
+        assert!(close(pulse(0.0, hi, 1).bright, 1.4));
+        assert!(close(pulse(1.0 / 8.0, hi, 1).bright, 1.0));
     }
 
     #[test]
@@ -1005,7 +1034,7 @@ mod tests {
 
     #[test]
     fn strobe_is_only_on_or_off() {
-        let on: Vec<Pulse> = (0..4).map(|b| pulse(b as f64 / 4.0, DEFAULT)).collect();
+        let on: Vec<Pulse> = (0..4).map(|b| pulse(b as f64 / 4.0, DEFAULT, 1)).collect();
         let black = Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
         for i in 0..4000 {
             let p = strobe(i as f64 * 0.001_37, 1, DEFAULT);
@@ -1027,21 +1056,45 @@ mod tests {
         assert_eq!([0.0, 1.0, 2.0, 3.0].map(lit), [false, true, false, true]);
     }
 
-    /// Flash onsets of a strobe sampled every `frame` s with the bars clock
-    /// given by `bars_at_time`, through the cap.
-    fn onsets(frame: f64, secs: f64, mut bars_at_time: impl FnMut(f64) -> (f64, f64)) -> Vec<f64> {
-        let (mut cap, mut was, mut out) = (FlashCap::default(), false, vec![]);
-        let mut t = 0.0;
+    /// Times at which `event(previous, current)` fires, sampling `drive()`
+    /// every `frame` s for `secs` s; `clock(t)` gives (bars, shown BPM).
+    fn events(
+        frame: f64,
+        secs: f64,
+        strobing: bool,
+        mut clock: impl FnMut(f64) -> (f64, f32),
+        event: impl Fn(&Drive, &Drive) -> bool,
+    ) -> Vec<f64> {
+        let (mut cap, mut prev, mut out, mut t) = (FlashCap::default(), None::<Drive>, vec![], 0.0);
         while t < secs {
-            let (bars, bps) = bars_at_time(t);
-            let lit = cap.gate(t, strobe(bars, strobe_every(bps), DEFAULT).ring > 0.0);
-            if lit && !was {
+            let (bars, bpm) = clock(t);
+            let d = drive(bars, t, bpm, Tuning { speed: 1.0, ..DEFAULT }, strobing, false, true, &mut cap);
+            if prev.is_some_and(|p| event(&p, &d)) {
                 out.push(t);
             }
-            was = lit;
+            prev = Some(d);
             t += frame;
         }
         out
+    }
+
+    /// The strobe lights up.
+    fn flash(p: &Drive, d: &Drive) -> bool {
+        d.lit && d.pulse.ring > 0.0 && !(p.lit && p.pulse.ring > 0.0)
+    }
+
+    /// Flash onsets through `drive()` (so through its cap).
+    fn onsets(frame: f64, secs: f64, mut bars_at_time: impl FnMut(f64) -> (f64, f64)) -> Vec<f64> {
+        events(
+            frame,
+            secs,
+            true,
+            |t| {
+                let (bars, bps) = bars_at_time(t);
+                (bars, (bps * 60.0) as f32)
+            },
+            flash,
+        )
     }
 
     fn max_in_any_second(onsets: &[f64]) -> usize {
@@ -1058,7 +1111,8 @@ mod tests {
                 assert!(max_in_any_second(&o) <= 3, "{bpm} x {speed}: {o:?}");
             }
         }
-        // Phase jumps (re-anchoring, speed slider dragged) must not sneak extra flashes in.
+        // Phase jumps (re-anchoring, speed slider dragged) must not sneak
+        // extra flashes in: only drive()'s FlashCap stops these.
         let mut seed = 7u32;
         let o = onsets(1.0 / 30.0, 30.0, |t| {
             seed ^= seed << 13;
@@ -1068,6 +1122,57 @@ mod tests {
         });
         assert!(!o.is_empty());
         assert!(max_in_any_second(&o) <= 3, "{o:?}");
+    }
+
+    #[test]
+    fn drive_keeps_its_flash_cap() {
+        // Without the cap these jumps light a flash on most frames.
+        let mut seed = 11u32;
+        let raw = events(
+            1.0 / 30.0,
+            10.0,
+            true,
+            |t| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (bars_at(t, 240.0, 2.5) + f64::from(seed % 16) / 16.0, 600.0)
+            },
+            flash,
+        );
+        assert!(raw.len() >= 15, "the test must actually provoke flashes: {raw:?}");
+        assert!(raw.windows(2).all(|w| w[1] - w[0] >= 1.0 / 3.0 - 1e-9), "{raw:?}");
+    }
+
+    #[test]
+    fn pulse_impacts_and_random_colours_keep_under_three_per_second() {
+        // An impact = the ring rising onto a peak (> 0.9; the lows are 0.5).
+        let impact = |p: &Drive, d: &Drive| d.pulse.ring > 0.9 && p.pulse.ring <= 0.9;
+        let recolour = |p: &Drive, d: &Drive| d.beats != p.beats;
+        for bpm in [96.0f32, 144.0, 180.0, 240.0, 360.0] {
+            let bpm_x = |_: f64| bpm;
+            let clock = |t: f64| (bars_at(t, bpm, 1.0), bpm_x(t));
+            let hits = events(1.0 / 60.0, 20.0, false, clock, impact);
+            let colours = events(1.0 / 60.0, 20.0, false, clock, recolour);
+            // 60 fps sampling shifts each event by up to a frame, so events exactly
+            // 1/3 s apart can measure up to 2 frames closer.
+            let max = |o: &[f64]| o.iter().map(|&s| o.iter().filter(|&&e| e >= s && e < s + 1.0 - 2.0 / 60.0).count()).max().unwrap_or(0);
+            assert!(max(&hits) <= 3, "{bpm}: {hits:?}");
+            assert!(max(&colours) <= 3, "{bpm}: {colours:?}");
+            // Below the cap every beat still pulses.
+            if bpm <= 180.0 {
+                assert!(hits.len() as f32 >= bpm / 60.0 * 20.0 - 2.0, "{bpm}: {}", hits.len());
+            }
+        }
+        // 144 BPM x 2.5 = 6 beats/s: beats 2 and 4 keep their impact, 1 and 3 stay low.
+        let mut cap = FlashCap::default();
+        let fast = Tuning { speed: 1.0, ..DEFAULT };
+        let at = |bars: f64, cap: &mut FlashCap| drive(bars, 0.0, 360.0, fast, false, false, true, cap);
+        assert!(close(at(0.0, &mut cap).pulse.ring, 0.5), "beat 1 skipped");
+        assert!(close(at(0.25, &mut cap).pulse.ring, 0.95), "beat 2 kept");
+        assert!(close(at(0.5, &mut cap).pulse.ring, 0.5), "beat 3 skipped");
+        assert!(close(at(0.75, &mut cap).pulse.ring, 1.0), "beat 4 kept");
+        assert!(close(at(0.0, &mut cap).led_bright, 1.0) && at(0.75, &mut cap).led_bright > 2.0);
     }
 
     #[test]
@@ -1088,6 +1193,7 @@ mod tests {
             let d = drive(i as f64 * 0.05, i as f64 * 0.1, 144.0, Tuning { speed: 2.5, ..DEFAULT }, true, true, true, &mut cap);
             assert!(d.lit && d.motion.is_none() && d.beat == 0, "{d:?}");
             assert!(d.pulse.ring > 0.599 && d.pulse.ring < 0.901 && d.pulse.bright == 1.0);
+            assert_eq!(d.beats, 0, "« Aléatoire » colours frozen while still");
         }
     }
 
@@ -1095,7 +1201,7 @@ mod tests {
     fn drive_follows_the_clock() {
         let mut cap = FlashCap::default();
         let d = drive(0.75, 0.0, 124.0, DEFAULT, false, false, true, &mut cap);
-        assert_eq!((d.pulse, d.beat, d.beats, d.motion), (pulse(0.75, DEFAULT), 4, 3, Some(0.75)));
+        assert_eq!((d.pulse, d.beat, d.beats, d.motion), (pulse(0.75, DEFAULT, 1), 4, 4, Some(0.75)));
         assert_eq!(d.bpm, 124.0);
         assert_eq!(drive(0.75, 0.0, 124.0, DEFAULT, false, false, false, &mut cap).beat, 0, "no dot while paused");
         // Strobe: black between flashes.
