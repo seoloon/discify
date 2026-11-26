@@ -122,12 +122,12 @@ export component CassetteLayout inherits Card {
         duration: Look.motion ? 500ms : 0ms;
         easing: ease-in-out;
     }
-    property <float> turns: base + (running ? (animation-tick() - t0) / 2400ms : 0) + ff;
+    property <float> turns: base + (running ? mod((animation-tick() - t0) / 2400ms, 1) : 0) + ff;
     changed running => {
         if running {
             t0 = animation-tick();
         } else {
-            base += (animation-tick() - t0) / 2400ms;
+            base = mod(base + (animation-tick() - t0) / 2400ms, 1);
         }
     }
     property <string> title: Now.title;
