@@ -21,5 +21,10 @@ fn main() -> Result<(), slint::PlatformError> {
         settings_window::show();
     }
 
-    slint::run_event_loop_until_quit()
+    let ran = slint::run_event_loop_until_quit();
+    // A slider value still waiting for its debounced write (its timer died with the loop).
+    if let Err(e) = settings::flush() {
+        eprintln!("settings: not saved: {e}");
+    }
+    ran
 }
