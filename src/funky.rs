@@ -678,9 +678,13 @@ impl Ear {
         self.loud = w.loud;
         if w.onset > 0.0 {
             self.onset = Some(w.onset);
-            self.times.retain(|&t| now - t < TEMPO_MEMORY);
-            self.times.push(now);
-            self.bpm = audio::onset::tempo(&self.times);
+            // Onsets queued behind a UI stall arrive together: their times are
+            // not their own, so they stay out of the tempo.
+            if self.times.last().is_none_or(|&t| now - t >= audio::onset::REFRACTORY) {
+                self.times.retain(|&t| now - t < TEMPO_MEMORY);
+                self.times.push(now);
+                self.bpm = audio::onset::tempo(&self.times);
+            }
         }
     }
 
@@ -722,6 +726,12 @@ impl Fade {
             *self = Fade { start: now, from: self.level(now), to };
         }
     }
+}
+
+/// The tempo to follow: the audio estimate while listening with animations
+/// on, the pseudo-BPM otherwise (still mode, no capture, no clear beat).
+pub fn followed_bpm(listening: bool, reduced: bool, estimate: Option<f32>, pseudo: f32) -> f32 {
+    estimate.filter(|b| listening && !reduced && b.is_finite()).unwrap_or(pseudo)
 }
 
 /// Whether the overlays show: while playing, and with a listened app only
@@ -1046,7 +1056,7 @@ impl Run {
         let fresh = self.ear.at.is_some_and(|at| secs - at < SILENCE.as_secs_f64());
         let onset = self.ear.onset.take().filter(|_| fresh);
         let heard = listening.then_some(Heard { loud: if fresh { self.ear.loud } else { 0.0 }, onset });
-        let target = if listening { self.ear.bpm.unwrap_or(self.pseudo) } else { self.pseudo };
+        let target = followed_bpm(listening, self.reduced, self.ear.bpm, self.pseudo);
         self.bpm += (target - self.bpm) * (dt / BPM_GLIDE).min(1.0) as f32;
         self.bars = advance(self.bars, &mut self.nudge, self.bpm, t.speed, dt);
         if onset.is_some() {
@@ -1614,6 +1624,33 @@ mod tests {
         assert!(ear.bpm.is_some());
         ear.hear(40.0, &onset);
         assert_eq!(ear.bpm, None);
+    }
+
+    #[test]
+    fn onsets_queued_behind_a_stall_stay_out_of_the_tempo() {
+        let onset = audio::Waveform { onset: 1.0, ..audio::Waveform::FLAT };
+        let mut ear = Ear::default();
+        // A stall: 6 onsets delivered microseconds apart.
+        for i in 0..6 {
+            ear.hear(3.0 + i as f64 * 1e-6, &onset);
+        }
+        assert_eq!(ear.times.len(), 1);
+        assert_eq!(ear.bpm, None);
+        // A real grid after it still reads its tempo, and stays finite.
+        for i in 1..10 {
+            ear.hear(3.0 + i as f64 * 0.5, &onset);
+            assert!(ear.bpm.is_none_or(f32::is_finite));
+        }
+        assert!(ear.bpm.is_some_and(|b| (b - 120.0).abs() < 1.0), "{:?}", ear.bpm);
+    }
+
+    #[test]
+    fn still_mode_and_no_capture_follow_the_pseudo_bpm() {
+        assert_eq!(followed_bpm(true, false, Some(128.0), 119.0), 128.0);
+        assert_eq!(followed_bpm(true, true, Some(128.0), 119.0), 119.0, "animations off: pseudo-BPM");
+        assert_eq!(followed_bpm(false, false, Some(128.0), 119.0), 119.0);
+        assert_eq!(followed_bpm(true, false, None, 119.0), 119.0);
+        assert_eq!(followed_bpm(true, false, Some(f32::NAN), 119.0), 119.0);
     }
 
     #[test]

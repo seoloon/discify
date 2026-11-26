@@ -16,7 +16,7 @@ const MEAN_K: f32 = 0.03;
 /// An onset is reported at its peak, or this long (s) after it started.
 const MAX_RISE: f64 = 0.02;
 /// No two onsets closer than this (s).
-const REFRACTORY: f64 = 0.1;
+pub const REFRACTORY: f64 = 0.1;
 /// Tempos `tempo` reports, BPM.
 pub const TEMPO_RANGE: (f32, f32) = (80.0, 180.0);
 /// `loudness`: the loudest level fades by this per frame (~10 s at 60 frames/s).
@@ -127,7 +127,7 @@ pub fn tempo(onsets: &[f64]) -> Option<f32> {
         }
     }
     let (score, pairs, period) = best;
-    if score < 0.5 * f64::from(pairs) {
+    if score <= 0.0 || score < 0.5 * f64::from(pairs) {
         return None;
     }
     // Least-squares period over the pairs that fit, finer than the 0.5 BPM search.
@@ -145,7 +145,8 @@ pub fn tempo(onsets: &[f64]) -> Option<f32> {
             }
         }
     }
-    Some(((60.0 * den / num) as f32).clamp(lo, hi))
+    let bpm = (60.0 * den / num) as f32;
+    bpm.is_finite().then(|| bpm.clamp(lo, hi))
 }
 
 #[cfg(test)]
@@ -301,6 +302,18 @@ mod tests {
             })
             .collect();
         assert_eq!(tempo(&random), None, "{:?}", tempo(&random));
+    }
+
+    #[test]
+    fn tempo_is_never_a_non_finite_value() {
+        // Onsets that arrive together (a stall): no pair spans a beat.
+        assert_eq!(tempo(&[5.0, 5.000_001, 5.000_002, 5.000_003, 5.000_004]), None);
+        assert_eq!(tempo(&[1.0; 8]), None);
+        // Mixed with a real grid: whatever comes out is finite and in range.
+        let mut times: Vec<f64> = (0..8).map(|i| i as f64 * 0.5).collect();
+        times.extend([4.0, 4.000_001, 4.000_002]);
+        let found = tempo(&times);
+        assert!(found.is_none_or(|b| b.is_finite() && (TEMPO_RANGE.0..=TEMPO_RANGE.1).contains(&b)), "{found:?}");
     }
 
     #[test]
