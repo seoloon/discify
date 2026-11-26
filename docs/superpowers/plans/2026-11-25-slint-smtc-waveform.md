@@ -156,6 +156,21 @@
 - [ ] **Step 4:** Capture runs only while the widget is visible and playing. Manual check: pausing the app flattens the waveform within ~200 ms; Chrome audio does not move it.
 - [ ] **Step 5:** Wire the waveform in place of the equalizer box (user-confirmed, per the design table): Compact, Gallery, macOS, Statut = 4 bands; Boxy = 9; Minimal = 3; Shell = none. Bar height `max(0.15, band) × box`. Commit.
 
+### Task 8b: Audio-reactive Funky Mode
+
+**Files:**
+- Create: `src/audio/onset.rs`
+- Modify: `src/funky.rs` (the `drive()` seam), `src/audio/*`
+
+**Interfaces:**
+- Consumes: Task 8 capture/analysis; `funky::drive(..) -> Drive`, `FlashCap`.
+- Produces: pure onset/tempo functions (signatures reported by the implementer).
+
+- [ ] **Step 1:** Pure, tested functions: bass onset detection, loudness envelope, tempo estimate from onset intervals.
+- [ ] **Step 2:** Drive Funky from them: onsets trigger impacts and flashes; loudness drives ring brightness and halo; estimated tempo drives rotation, lasers, LED chase and the tempo indicator. Intensity/speed/emphasis sliders still apply; if bar position is unknown, "accent 4th beat" applies to the strongest onsets.
+- [ ] **Step 3:** Capture also runs while Funky Mode is on and playing, even with the widget hidden. Capture unavailable → current pseudo-BPM. Silence → fade out.
+- [ ] **Step 4:** The 3/s ceiling (all flashes, impacts and hue jumps, including slider-drag phase jumps) and the animations-off behaviour hold for audio-driven input; tested. Commit.
+
 ### Task 9: Hardware presets (Platine, Cassette, Billet)
 
 **Files:**
