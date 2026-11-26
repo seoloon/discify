@@ -290,7 +290,8 @@ impl State {
                 bytes
             }
         };
-        Some(Track { title, artist, album, cover, duration })
+        let num = |n: windows::core::Result<i32>| n.ok().and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+        Some(Track { title, artist, album, cover, duration, number: num(props.TrackNumber()), count: num(props.AlbumTrackCount()) })
     }
 
     fn command(&self, cmd: Command) {
@@ -559,7 +560,7 @@ mod tests {
     }
 
     fn snap(playing: bool, position_ms: u64, at: Instant) -> Snapshot {
-        let track = Track { title: "t".into(), artist: "a".into(), album: "al".into(), cover: Some(vec![1]), duration: Duration::from_secs(200) };
+        let track = Track { title: "t".into(), artist: "a".into(), album: "al".into(), cover: Some(vec![1]), duration: Duration::from_secs(200), number: 0, count: 0 };
         Snapshot { track: Some(track), playing, position: Duration::from_millis(position_ms), position_at: at, source_pid: Some(1), source: Some(Source::Spotify), sources: [SourceStatus::Playing; 4] }
     }
 

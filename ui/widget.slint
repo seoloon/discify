@@ -6,6 +6,7 @@ import { MinimalLayout } from "layouts/minimal.slint";
 import { MacosLayout } from "layouts/macos.slint";
 import { ShellLayout } from "layouts/shell.slint";
 import { DiscordLayout } from "layouts/discord.slint";
+import { TurntableLayout } from "layouts/turntable.slint";
 
 export { Theme, Tokens, Look, Now, Swatch }
 // Built from the same compile root (build.rs); its globals are its own.
@@ -87,6 +88,11 @@ export component WidgetWindow inherits Window {
         if root.layout == "macos": MacosLayout { }
         if root.layout == "shell": ShellLayout { }
         if root.layout == "discord": DiscordLayout { }
+        if root.layout == "turntable": TurntableLayout {
+            play-pause => {
+                root.play-pause();
+            }
+        }
 
         if root.resizable && !root.locked: Rectangle {
             for corner in 4: ResizeHandle {

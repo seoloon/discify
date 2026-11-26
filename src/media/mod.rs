@@ -74,6 +74,9 @@ pub struct Track {
     pub album: String,
     pub cover: Option<Vec<u8>>,
     pub duration: Duration,
+    /// SMTC `TrackNumber` / `AlbumTrackCount`; 0 when the player gives none.
+    pub number: u32,
+    pub count: u32,
 }
 
 #[derive(Clone, Debug)]

@@ -7,6 +7,13 @@ import "../assets/fonts/Inter-Bold.ttf";
 import "../assets/fonts/SpaceGrotesk-Bold.ttf";
 import "../assets/fonts/JetBrainsMono-Medium.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
+import "../assets/fonts/IBMPlexMono-Medium.ttf";
+import "../assets/fonts/IBMPlexMono-SemiBold.ttf";
+import "../assets/fonts/BarlowCondensed-Bold.ttf";
+
+// Hardware presets' finish (tokens.json > hardware); `rule` is the
+// reference HTML's 14 % separators.
+export struct HwTheme { body: color, panel: color, key: color, label: color, paper: color, ink: color, ink2: color, line: color, metal: color, screen: color, rule: color }
 
 // Settings accent swatch (Tokens.accent-swatches).
 export struct Swatch { hex: string, color: color, name: string }
@@ -103,6 +110,26 @@ export global Tokens {
     out property <string> font-ui: "Inter";
     out property <string> font-brand: "Space Grotesk";
     out property <string> font-mono: "JetBrains Mono";
+
+    // Hardware presets (presets-materiels.md): fixed accent, two finishes.
+    out property <color> hw-accent: #FF5A1F;
+    out property <HwTheme> hw-aluminium: { body: #E4E3DF, panel: #D3D2CD, key: #EFEEEA, label: #F2F1EC, paper: #F2F1EC, ink: #1A1A1A, ink2: #5C5C5C, line: #0000001F, metal: #B9B9B6, screen: #121212, rule: #00000024 };
+    out property <HwTheme> hw-graphite: { body: #2A2A2C, panel: #1F1F21, key: #38383B, label: #333336, paper: #2A2A2C, ink: #EDEDED, ink2: #9A9A9A, line: #FFFFFF1A, metal: #C9C9C6, screen: #121212, rule: #FFFFFF24 };
+    // Fixed colours from reference/hardware/*.html.
+    out property <color> hw-groove: #161616;
+    out property <color> hw-groove-hi: #1F1F1F;
+    out property <color> hw-shadow: #00000059;
+    out property <color> hw-spindle: #D9D9D6;
+    out property <color> hw-screen-fg: #EDEDED;
+    out property <color> hw-screen-fg2: #8A8A8A;
+    out property <color> hw-screen-artist: #A0A0A0;
+    out property <color> hw-key-edge: #0000002E;
+    out property <color> hw-window: #1C1C1C;
+    out property <color> hw-tape: #6B5444;
+    out property <color> hw-hub: #EDEDED;
+    out property <color> hw-tab: #1A1A1A; // « A » square and the text on the orange band
+    out property <string> font-hw-mono: "IBM Plex Mono";
+    out property <string> font-hw-display: "Barlow Condensed";
 }
 
 // Inputs are set from Rust (`app::apply_theme`, port of legacy applyAppearance.ts).
@@ -138,6 +165,31 @@ export global Theme {
     out property <color> discord-track: magic ? Tokens.discord-magic-track : is-light ? Tokens.discord-light-track : Tokens.discord-dark-track;
     // Logo disc follows the theme (tokens.json > overrides.discord.disc).
     out property <image> logo: is-light ? @image-url("../assets/brand/mark-small-on-light.svg") : @image-url("../assets/brand/mark-small-on-dark.svg");
+
+    // Hardware presets ignore light/dark and the tint. With magic colours the
+    // cassette label and the ticket paper take the cover colour (`hw-tint`),
+    // their text the finish whose ink reads on it.
+    in-out property <bool> graphite;
+    in-out property <bool> hw-tinted;
+    in-out property <color> hw-tint;
+    in-out property <bool> hw-tint-dark;
+    out property <HwTheme> hw: graphite ? Tokens.hw-graphite : Tokens.hw-aluminium;
+    out property <HwTheme> hw-on-paper: !hw-tinted ? hw : hw-tint-dark ? Tokens.hw-graphite : Tokens.hw-aluminium;
+    out property <color> hw-label: hw-tinted ? hw-tint : hw.label;
+    out property <color> hw-paper: (hw-tinted ? hw-tint : hw.paper).with-alpha(opacity);
+    out property <color> hw-body: hw.body.with-alpha(opacity);
+
+    // "1:47" -> "01:47" (the hardware presets' clock style).
+    public pure function mmss(t: string) -> string {
+        t.character-count == 4 ? "0" + t : t
+    }
+    // 0..1 -> "046%".
+    public pure function percent3(p: float) -> string {
+        pad3(round(clamp(p, 0, 1) * 100)) + "%"
+    }
+    pure function pad3(n: int) -> string {
+        (n < 10 ? "00" : n < 100 ? "0" : "") + n
+    }
 }
 
 // Appearance options that are not colours, set from Rust (`app::apply_theme`).
@@ -151,6 +203,12 @@ export global Look {
     in-out property <image> blurred;
     in-out property <bool> has-blurred;
     in-out property <image> vinyl-frame;
+    // Turns of the current `vinyl-frame` (0 = the cover as is): the
+    // turntable's label marker follows it.
+    in-out property <float> spin-turns;
+    // Windows « Effets d'animation » (SPI_GETCLIENTAREAANIMATION): off stills
+    // the hardware presets' reels, needles and transitions.
+    in-out property <bool> motion: true;
 }
 
 // Now-playing data, set from Rust (`app::on_snapshot`).
@@ -168,6 +226,14 @@ export global Now {
     in-out property <string> duration-text;
     // Live waveform reduced per preset (docs/design/presets.md § Où brancher
     // la waveform), set from Rust (`app::on_waveform`).
+    // Hardware presets: SMTC album and "07 / 12" (empty when unknown), the
+    // turntable's tonearm angle (deg, layouts::tonearm_angle) and the
+    // cassette's VU needles 0..1 (layouts::vu_level; R lags ~0.4 s).
+    in-out property <string> album;
+    in-out property <string> track-text;
+    in-out property <float> tonearm: 178;
+    in-out property <float> level-l;
+    in-out property <float> level-r;
     in-out property <[float]> wave4;
     in-out property <[float]> wave9;
     in-out property <[float]> wave3;

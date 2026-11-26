@@ -3,9 +3,13 @@ import { Theme, Look, Now } from "../theme.slint";
 // A preset's surface: background, optional blurred-cover backdrop (legacy
 // BlurBackdrop.svelte: blur 24px, brightness 0.55, scale 1.2, baked in Rust),
 // content, and the shared empty state ("Aucune lecture en cours").
+// Hardware presets turn the backdrop off and add a 1 px outline.
 export component Card inherits Rectangle {
     in property <brush> fill: Theme.bg;
     in property <length> radius;
+    in property <bool> backdrop: true;
+    in property <color> empty-color: Theme.fg2;
+    in property <color> outline: transparent;
     border-radius: radius;
     background: fill;
     animate background {
@@ -14,7 +18,7 @@ export component Card inherits Rectangle {
     }
     clip: true;
 
-    if Look.blur && Look.has-blurred && Now.has-track: Image {
+    if root.backdrop && Look.blur && Look.has-blurred && Now.has-track: Image {
         x: -parent.width * 0.1;
         y: -parent.height * 0.1;
         width: parent.width * 1.2;
@@ -33,6 +37,13 @@ export component Card inherits Rectangle {
         vertical-alignment: center;
         text: "Aucune lecture en cours";
         font-size: 13px;
-        color: Theme.fg2;
+        color: root.empty-color;
+    }
+
+    // Inset ring (box-shadow: inset 0 0 0 1px), above the content.
+    if root.outline != transparent: Rectangle {
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: root.outline;
     }
 }

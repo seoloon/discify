@@ -179,6 +179,7 @@ fn on_choose(id: &str, v: &str) {
         "funky-source" => save(|s| s.appearance.set_funky_color_source(v)),
         "funky-color" => save(|s| s.appearance.set_funky_custom_color(v)),
         "funky-style" => save(|s| s.appearance.set_funky_style(v)),
+        "finish" => save(|s| s.appearance.set_finish(v)),
         "priority" => save(|s| s.sources.set_priority(v)),
         _ => {
             eprintln!("settings: unknown choice {id}");
@@ -188,7 +189,7 @@ fn on_choose(id: &str, v: &str) {
     if applied {
         match id {
             "layout" => widget_window::apply_layout(v),
-            "cover-shape" | "theme" | "tint" => app::apply_theme(),
+            "cover-shape" | "theme" | "tint" | "finish" => app::apply_theme(),
             "priority" => app::apply_sources(),
             _ => {}
         }
@@ -271,6 +272,7 @@ fn fill(open: &Open) {
     p.set_tint_color(colour(&a.tint_color));
     p.set_tint_custom(!is_swatch(&a.tint_color));
     p.set_opacity((a.opacity * 100.0).round());
+    p.set_finish(a.finish.as_str().into());
     p.set_funky(a.funky_mode);
     p.set_funky_source(a.funky_mode_color_source.as_str().into());
     p.set_funky_color(a.funky_mode_custom_color.to_ascii_lowercase().into());

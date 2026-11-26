@@ -1,7 +1,7 @@
 //! Renders a settings section with the design demo data and compares it to
 //! docs/design/reference/settings/<section>.png (mean absolute difference per
 //! channel, 0-255, over opaque reference pixels):
-//! `SLINT_SCALE_FACTOR=2 cargo run --example settings_shot -- <out> <apparence|funky|comportement|sources> [bottom]`
+//! `SLINT_SCALE_FACTOR=2 cargo run --example settings_shot -- <out> <apparence|funky|comportement|sources> [bottom|hardware]`
 //! `bottom` scrolls to the end and compares the content column with the
 //! matching rows of `<section>-complet.png`.
 use discify::ui::{Prefs, SettingsWindow, SourceRow};
@@ -85,6 +85,12 @@ fn main() {
     let index = ["apparence", "funky", "comportement", "sources"].iter().position(|s| *s == section).expect("section");
     let ui = SettingsWindow::new().unwrap();
     demo(&ui);
+    // `hardware`: a hardware preset is selected, so the FINITION row shows.
+    let hardware = arg(3).as_deref() == Some("hardware");
+    if hardware {
+        ui.global::<Prefs>().set_layout("turntable".into());
+        ui.global::<Prefs>().set_finish("graphite".into());
+    }
     ui.set_section(index as i32);
     ui.show().unwrap();
     if bottom {
@@ -96,7 +102,7 @@ fn main() {
     slint::Timer::single_shot(std::time::Duration::from_millis(800), move || {
         let ui = weak.unwrap();
         let snap = ui.window().take_snapshot().unwrap();
-        let suffix = if bottom { "-bottom" } else { "" };
+        let suffix = if bottom { "-bottom" } else if hardware { "-hardware" } else { "" };
         let path = format!("{out}/mine-settings-{section}{suffix}.png");
         let mine = image::RgbaImage::from_raw(snap.width(), snap.height(), snap.as_bytes().to_vec()).unwrap();
         mine.save(&path).unwrap();

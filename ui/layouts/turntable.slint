@@ -1,0 +1,381 @@
+import { Theme, Tokens, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+
+// Path drawn in window coordinates over a `w` x `h` area at (0, 0).
+component Draw inherits Path {
+    in property <float> w: 200;
+    in property <float> h: 200;
+    x: 0;
+    y: 0;
+    width: w * 1px;
+    height: h * 1px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: w;
+    viewbox-height: h;
+}
+
+// Mono label (IBM Plex Mono).
+component Mono inherits Text {
+    font-family: Tokens.font-hw-mono;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+// Turntable key: 30 px, radius 6, 2 px darker lip (inset 0 -2 0).
+component Key {
+    in property <bool> clickable;
+    callback clicked();
+    height: 30px;
+    Rectangle {
+        border-radius: 6px;
+        background: Tokens.hw-key-edge;
+    }
+
+    Rectangle {
+        y: 0;
+        height: parent.height - 2px;
+        border-radius: 6px;
+        background: Theme.hw.key;
+    }
+
+    @children
+    if root.clickable: TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Platine preset, docs/design/presets-materiels.md § Platine +
+// reference/hardware/platine.html. 380x200, radius 18. The label (cover)
+// spins from Rust-rotated frames (app.rs); everything else is drawn here.
+export component TurntableLayout inherits Card {
+    callback play-pause();
+    radius: 18px;
+    fill: Theme.hw-body;
+    backdrop: false;
+    empty-color: Theme.hw.ink2;
+    outline: Theme.hw.line;
+
+    // Plinth, strobe ring, disc.
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: 176px;
+        height: 176px;
+        border-radius: 12px;
+        background: Theme.hw.panel;
+    }
+
+    // Strobe dots: 2 deg every 7.5 deg on the 80.5-83 ring (generated).
+    Draw {
+        stroke: Theme.hw.ink2;
+        stroke-width: 2.5px;
+        commands: "M 100 18.25 L 102.85 18.3 M 110.67 18.95 L 113.49 19.37 M 121.16 21.04 L 123.9 21.82 M 131.28 24.47 L 133.9 25.61 M 140.88 29.2 L 143.32 30.67 M 149.77 35.14 L 152 36.92 M 157.81 42.19 L 159.79 44.25 M 164.86 50.23 L 166.55 52.53 M 170.8 59.13 L 172.18 61.62 M 175.53 68.72 L 176.57 71.37 M 178.96 78.84 L 179.65 81.61 M 181.05 89.33 L 181.37 92.16 M 181.75 100 L 181.7 102.85 M 181.05 110.67 L 180.63 113.49 M 178.96 121.16 L 178.18 123.9 M 175.53 131.28 L 174.39 133.9 M 170.8 140.88 L 169.33 143.32 M 164.86 149.77 L 163.08 152 M 157.81 157.81 L 155.75 159.79 M 149.77 164.86 L 147.47 166.55 M 140.88 170.8 L 138.38 172.18 M 131.28 175.53 L 128.63 176.57 M 121.16 178.96 L 118.39 179.65 M 110.67 181.05 L 107.84 181.37 M 100 181.75 L 97.15 181.7 M 89.33 181.05 L 86.51 180.63 M 78.84 178.96 L 76.1 178.18 M 68.72 175.53 L 66.1 174.39 M 59.13 170.8 L 56.68 169.33 M 50.23 164.86 L 48 163.08 M 42.19 157.81 L 40.21 155.75 M 35.14 149.77 L 33.45 147.47 M 29.2 140.88 L 27.82 138.38 M 24.47 131.28 L 23.43 128.63 M 21.04 121.16 L 20.35 118.39 M 18.95 110.67 L 18.63 107.84 M 18.25 100 L 18.3 97.15 M 18.95 89.33 L 19.37 86.51 M 21.04 78.84 L 21.82 76.1 M 24.47 68.72 L 25.61 66.1 M 29.2 59.13 L 30.67 56.68 M 35.14 50.23 L 36.92 48 M 42.19 42.19 L 44.25 40.21 M 50.23 35.14 L 52.53 33.45 M 59.13 29.2 L 61.62 27.82 M 68.72 24.47 L 71.37 23.43 M 78.84 21.04 L 81.61 20.35 M 89.33 18.95 L 92.16 18.63";
+    }
+
+    Rectangle {
+        x: 22px;
+        y: 22px;
+        width: 156px;
+        height: 156px;
+        border-radius: 78px;
+        background: Tokens.hw-groove;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: Tokens.hw-shadow;
+        // Grooves: repeating-radial-gradient(#161616 0-2.5, #1F1F1F 3, #161616 3.5).
+        for i in 22: Rectangle {
+            property <length> r: (3 + 3.5 * i) * 1px;
+            x: parent.width / 2 - self.r;
+            y: parent.height / 2 - self.r;
+            width: 2 * self.r;
+            height: 2 * self.r;
+            border-radius: self.r;
+            border-width: 1px;
+            border-color: Tokens.hw-groove-hi;
+        }
+    }
+
+    // Label = round cover, with its white rotation marker.
+    Rectangle {
+        x: 68px;
+        y: 68px;
+        width: 64px;
+        height: 64px;
+        border-radius: 32px;
+        clip: true;
+        background: Now.has-cover ? transparent : Tokens.hw-accent;
+        if Now.has-cover: Image {
+            width: parent.width;
+            height: parent.height;
+            source: Look.spin-turns != 0 ? Look.vinyl-frame : Now.cover;
+            image-fit: cover;
+        }
+    }
+
+    Rectangle {
+        property <angle> a: Look.spin-turns * 360deg;
+        x: (100 + 24 * sin(self.a) - 2) * 1px;
+        y: (100 - 24 * cos(self.a) - 2) * 1px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: #FFFFFF;
+    }
+
+    // Spindle with its 1 px dark ring.
+    Rectangle {
+        x: 96px;
+        y: 96px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: #00000066;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: Tokens.hw-spindle;
+        }
+    }
+
+    // Tonearm, pivot (186, 26): base, counterweight, arm, orange cartridge,
+    // hub. Paused, it swings a few degrees out (the « lift »).
+    Rectangle {
+        x: 175px;
+        y: 15px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.hw.panel;
+        border-width: 1px;
+        border-color: Theme.hw.line;
+    }
+
+    property <float> arm: Now.tonearm + (Now.playing ? 0 : 6);
+    animate arm {
+        duration: Look.motion ? 400ms : 0ms;
+        easing: ease-out;
+    }
+    property <angle> arm-a: arm * 1deg;
+    // Arm-local (dx along the arm, dy across) -> window "x y".
+    pure function pt(dx: float, dy: float) -> string {
+        (186 + dx * cos(arm-a) - dy * sin(arm-a)) + " " + (26 + dx * sin(arm-a) + dy * cos(arm-a))
+    }
+    pure function quad(x0: float, x1: float, y0: float, y1: float) -> string {
+        "M " + pt(x0, y0) + " L " + pt(x1, y0) + " L " + pt(x1, y1) + " L " + pt(x0, y1) + " Z"
+    }
+    Draw {
+        w: 380;
+        fill: Theme.hw.ink;
+        commands: root.quad(-15, -6, -5.5, 5.5);
+    }
+
+    Draw {
+        w: 380;
+        stroke: Theme.hw.metal;
+        stroke-width: 3.5px;
+        stroke-line-cap: round;
+        commands: "M " + root.pt(0, 0) + " L " + root.pt(104, 0);
+    }
+
+    Draw {
+        w: 380;
+        fill: Tokens.hw-accent;
+        commands: root.quad(102, 120, -5, 5);
+    }
+
+    Rectangle {
+        x: 181px;
+        y: 21px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: Theme.hw.metal;
+        border-width: 1px;
+        border-color: #00000059;
+    }
+
+    // Right panel: screen, keys, progress ruler (x 204 -> 368, space-between).
+    VerticalLayout {
+        x: 204px;
+        y: 12px;
+        width: 164px;
+        height: 176px;
+        alignment: space-between;
+        Rectangle {
+            height: 86px;
+            border-radius: 8px;
+            background: Theme.hw.screen;
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: 10px;
+                padding-right: 10px;
+                alignment: space-between;
+                HorizontalLayout {
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        // ▶ / ❚❚ drawn: the mono font has no such glyphs.
+                        Path {
+                            width: 7px;
+                            height: 7px;
+                            y: (parent.height - self.height) / 2;
+                            viewbox-width: 7;
+                            viewbox-height: 7;
+                            fill: Tokens.hw-accent;
+                            commands: Now.playing ? "M 0 0 L 7 3.5 L 0 7 Z" : "M 0.5 0 H 2.5 V 7 H 0.5 Z M 4.5 0 H 6.5 V 7 H 4.5 Z";
+                        }
+
+                        Mono {
+                            text: Now.playing ? "PLAY" : "PAUSE";
+                            font-size: 9px;
+                            font-weight: 500;
+                            letter-spacing: 0.72px;
+                            color: Tokens.hw-accent;
+                        }
+                    }
+
+                    Mono {
+                        text: "SIDE A";
+                        font-size: 9px;
+                        font-weight: 500;
+                        letter-spacing: 0.72px;
+                        color: Tokens.hw-screen-fg2;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 1px;
+                    Text {
+                        text: Now.title;
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Tokens.hw-screen-fg;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: Now.artist;
+                        font-size: 11px;
+                        font-weight: 500;
+                        color: Tokens.hw-screen-artist;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    Mono {
+                        text: Theme.mmss(Now.position-text);
+                        font-size: 12px;
+                        color: Tokens.hw-screen-fg;
+                    }
+
+                    Mono {
+                        text: " / " + Theme.mmss(Now.duration-text);
+                        font-size: 12px;
+                        color: Tokens.hw-screen-fg2;
+                    }
+                }
+            }
+        }
+
+        // Keys: 33 (active LED), 45, play/pause.
+        HorizontalLayout {
+            spacing: 6px;
+            Key {
+                horizontal-stretch: 1;
+                Mono {
+                    width: 100%;
+                    horizontal-alignment: center;
+                    y: 0;
+                    height: parent.height;
+                    text: "33";
+                    font-size: 11px;
+                    color: Theme.hw.ink;
+                }
+
+                Rectangle {
+                    x: 6px;
+                    y: 6px;
+                    width: 4px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Tokens.hw-accent;
+                }
+            }
+
+            Key {
+                horizontal-stretch: 1;
+                Mono {
+                    width: 100%;
+                    horizontal-alignment: center;
+                    y: 0;
+                    height: parent.height;
+                    text: "45";
+                    font-size: 11px;
+                    color: Theme.hw.ink2;
+                }
+            }
+
+            Key {
+                horizontal-stretch: 1;
+                clickable: true;
+                accessible-role: button;
+                accessible-label: Now.playing ? "Pause" : "Lecture";
+                clicked => {
+                    root.play-pause();
+                }
+                Path {
+                    width: 10px;
+                    height: 10px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - 2px - self.height) / 2;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    fill: Theme.hw.ink;
+                    commands: Now.playing ? "M 1.5 1 H 4 V 9 H 1.5 Z M 6 1 H 8.5 V 9 H 6 Z" : "M 2 1 L 9 5 L 2 9 Z";
+                }
+            }
+        }
+
+        // Progress ruler: 11 ticks (long at 0/50/100), orange cursor, 0 · 50 · 100.
+        VerticalLayout {
+            spacing: 3px;
+            Rectangle {
+                height: 12px;
+                for i in 11: Rectangle {
+                    property <bool> major: mod(i, 5) == 0;
+                    x: i * (parent.width - 1px) / 10;
+                    y: parent.height - self.height;
+                    width: 1px;
+                    height: self.major ? 8px : 4px;
+                    background: self.major ? Theme.hw.ink : Theme.hw.ink2;
+                }
+                Rectangle {
+                    x: clamp(Now.progress, 0, 1) * parent.width - 1px;
+                    width: 3px;
+                    border-radius: 1px;
+                    background: Tokens.hw-accent;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                for label in ["0", "50", "100"]: Mono {
+                    text: label;
+                    font-size: 9px;
+                    font-weight: 500;
+                    color: Theme.hw.ink2;
+                }
+            }
+        }
+    }
+}

@@ -2,6 +2,7 @@
 //! `<out>/mine-<layout>-<sombre|clair|magic>[-<extra>].png`, for side-by-side
 //! checks against docs/design/reference/presets/<layout>-*.png:
 //! `SLINT_SCALE_FACTOR=2 cargo run --example design_shot -- <out> <layout> <theme> [empty|long|playing|canvas|vinyl|none|glow|blur]`
+//! (hardware presets: `<theme>` is `aluminium`, `graphite` or `magic`)
 use discify::layouts;
 use discify::ui::{Look, Now, Theme, WidgetWindow};
 use slint::{Color, ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
@@ -25,6 +26,14 @@ fn cover_buffer() -> SharedPixelBuffer<Rgba8Pixel> {
         *px = Rgba8Pixel { r: c[0] as u8, g: c[1] as u8, b: c[2] as u8, a: 255 };
     }
     buf
+}
+
+fn t_hw(ui: &WidgetWindow, name: &str) {
+    let t = ui.global::<Theme>();
+    t.set_graphite(name == "graphite");
+    t.set_hw_tinted(name == "magic");
+    t.set_hw_tint(Color::from_rgb_u8(0x2a, 0x1e, 0x45));
+    t.set_hw_tint_dark(true);
 }
 
 fn main() {
@@ -55,6 +64,11 @@ fn main() {
     now.set_wave4(wave(&[0.5, 1.0, 0.64, 0.86]));
     now.set_wave9(wave(&[0.4, 0.9, 0.6, 0.8, 0.35, 1.0, 0.55, 0.75, 0.45]));
     now.set_wave3(wave(&[0.5, 1.0, 0.67]));
+    now.set_album("Afterglow".into());
+    now.set_track_text("07 / 12".into());
+    now.set_tonearm(layouts::tonearm_angle(0.46));
+    // Hardware presets: `<aluminium|graphite>` as the theme, `magic` tints the paper.
+    t_hw(&ui, &name);
     let look = ui.global::<Look>();
     if ["canvas", "vinyl", "none"].contains(&extra.as_str()) {
         look.set_cover_shape(extra.as_str().into());

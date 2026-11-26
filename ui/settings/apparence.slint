@@ -132,6 +132,7 @@ export component ApparenceSection {
         { id: "macos", name: "macOS", w: 88, h: 32, c: 26, r: 4, column: false, round: false },
         { id: "shell", name: "Shell", w: 88, h: 38, c: 0, r: 4, column: false, round: false },
         { id: "discord", name: "Statut", w: 88, h: 36, c: 30, r: 4, column: false, round: false },
+        { id: "turntable", name: "Platine", w: 88, h: 46, c: 40, r: 5, column: false, round: true },
     ];
     VerticalLayout {
         spacing: 14px;
@@ -148,7 +149,7 @@ export component ApparenceSection {
         Rectangle {
             property <length> card-w: (self.width - 24px) / 4;
             property <length> card-h: 96px;
-            height: 2 * self.card-h + 8px;
+            height: ceil(root.presets.length / 4) * (self.card-h + 8px) - 8px;
             for p[i] in root.presets: PresetCard {
                 x: mod(i, 4) * (parent.card-w + 8px);
                 y: floor(i / 4) * (parent.card-h + 8px);
@@ -158,6 +159,24 @@ export component ApparenceSection {
                 selected: p.id == Prefs.layout;
                 clicked => {
                     Prefs.choose("layout", p.id);
+                }
+            }
+        }
+
+        // Hardware presets only (presets-materiels.md): body colours.
+        if Prefs.layout == "turntable" || Prefs.layout == "cassette" || Prefs.layout == "ticket": VerticalLayout {
+            spacing: 14px;
+            GroupLabel {
+                text: "FINITION";
+                height: self.preferred-height + 6px;
+                vertical-alignment: bottom;
+            }
+
+            Segmented {
+                options: [{ value: "aluminium", label: "Aluminium" }, { value: "graphite", label: "Graphite" }];
+                selected: Prefs.finish;
+                choose(v) => {
+                    Prefs.choose("finish", v);
                 }
             }
         }

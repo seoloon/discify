@@ -117,6 +117,10 @@ pub struct AppearanceSettings {
     /// Small "FUNKY · BPM · beats" pill at the top of the overlay.
     #[serde(default)]
     pub funky_mode_tempo_indicator: bool,
+    /// Hardware presets (turntable, cassette, ticket) colours: `"aluminium"`
+    /// or `"graphite"` (tokens.json > hardware).
+    #[serde(default = "default_finish")]
+    pub finish: String,
 }
 
 fn default_layout() -> String {
@@ -145,6 +149,9 @@ fn default_funky_custom_color() -> String {
 }
 fn default_funky_style() -> String {
     "neon".to_string()
+}
+fn default_finish() -> String {
+    "aluminium".to_string()
 }
 fn default_funky_intensity() -> f32 {
     1.0
@@ -184,6 +191,7 @@ impl Default for AppearanceSettings {
             funky_mode_burn_eyes: false,
             funky_mode_style: default_funky_style(),
             funky_mode_tempo_indicator: false,
+            finish: default_finish(),
         }
     }
 }
@@ -192,6 +200,7 @@ const COVER_SHAPES: &[&str] = &["square", "canvas", "vinyl", "none"];
 const THEME_MODES: &[&str] = &["dark", "light"];
 const FUNKY_COLOR_SOURCES: &[&str] = &["cover", "random", "solid"];
 const FUNKY_STYLES: &[&str] = &["neon", "led"];
+const FINISHES: &[&str] = &["aluminium", "graphite"];
 const PRIORITIES: &[&str] = &["latest_started", "list_order"];
 /// Opacity slider bounds (legacy `set_opacity`).
 pub const OPACITY_RANGE: (f32, f32) = (0.2, 1.0);
@@ -255,6 +264,10 @@ impl AppearanceSettings {
     }
     pub fn set_funky_style(&mut self, v: &str) -> Result<()> {
         self.funky_mode_style = one_of(v, FUNKY_STYLES, "funky_mode_style")?;
+        Ok(())
+    }
+    pub fn set_finish(&mut self, v: &str) -> Result<()> {
+        self.finish = one_of(v, FINISHES, "finish")?;
         Ok(())
     }
     pub fn set_funky_intensity(&mut self, v: f32) -> Result<()> {
@@ -658,6 +671,22 @@ mod tests {
         assert_eq!(s.appearance.funky_mode_style, "neon");
         assert!(!s.appearance.funky_mode_tempo_indicator);
         assert_eq!(s.appearance.player_layout, "boxy");
+        assert_eq!(s.appearance.finish, "aluminium");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn finish_round_trips_and_rejects_unknown_values() {
+        let path = temp_path("finish.json");
+        let mut s = Settings::default();
+        assert_eq!(s.appearance.finish, "aluminium");
+        assert!(s.appearance.set_finish("chrome").is_err());
+        assert_eq!(s.appearance.finish, "aluminium");
+        s.appearance.set_finish("graphite").unwrap();
+        s.appearance.set_player_layout("cassette").unwrap();
+        save_to_path(&path, &s).unwrap();
+        let loaded = load_from_path(&path).unwrap();
+        assert_eq!((loaded.appearance.finish.as_str(), loaded.appearance.player_layout.as_str()), ("graphite", "cassette"));
         let _ = fs::remove_file(&path);
     }
 
