@@ -100,6 +100,7 @@ fn on_snapshot(snap: Snapshot, cover: Option<Option<Cover>>) {
     rebind();
     widget_window::reevaluate_auto_hide();
     settings_window::refresh();
+    crate::funky::refresh();
 }
 
 /// Push the current track, cover and theme to the widget window; also after
@@ -141,6 +142,30 @@ pub fn now_playing() -> NowPlaying {
             source: snap.and_then(|s| s.source),
             cover: s.cover.clone(),
             sources: snap.map(|s| s.sources).unwrap_or_default(),
+        }
+    })
+}
+
+/// What Funky Mode follows.
+pub struct Playback {
+    /// Identifies the track (seed of the pseudo-BPM); `None` without one.
+    pub key: Option<String>,
+    pub playing: bool,
+    /// Extrapolated to now while playing.
+    pub position: Duration,
+    pub palette: Option<Palette>,
+}
+
+pub fn playback() -> Playback {
+    STATE.with_borrow(|s| {
+        let snap = s.snapshot.as_ref();
+        let track = snap.and_then(|s| s.track.as_ref());
+        let playing = snap.is_some_and(|s| s.playing);
+        Playback {
+            key: track.map(|t| format!("{}\u{1f}{}\u{1f}{}", t.title, t.artist, t.album)),
+            playing,
+            position: snap.map_or(Duration::ZERO, |s| s.position + if playing { s.position_at.elapsed() } else { Duration::ZERO }),
+            palette: s.palette.clone(),
         }
     })
 }

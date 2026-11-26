@@ -127,7 +127,7 @@ fn on_menu(id: &str) {
     settings_window::refresh();
 }
 
-/// Flip Funky Mode (hotkey). The overlay itself is Task 7.
+/// Flip Funky Mode (hotkey).
 pub fn toggle_funky() {
     if set_funky_mode(!settings::load().appearance.funky_mode) {
         sync();
@@ -135,11 +135,15 @@ pub fn toggle_funky() {
     }
 }
 
-/// The one path that turns Funky Mode on/off (tray, hotkey, settings window).
+/// The one path that turns Funky Mode on/off (tray, hotkey, settings window):
+/// saves it, then creates or removes the overlays.
 pub fn set_funky_mode(enabled: bool) -> bool {
-    settings::update(|s| s.appearance.funky_mode = enabled)
-        .inspect_err(|e| eprintln!("tray: funky mode not saved: {e}"))
-        .is_ok()
+    let saved =
+        settings::update(|s| s.appearance.funky_mode = enabled).inspect_err(|e| eprintln!("tray: funky mode not saved: {e}")).is_ok();
+    if saved {
+        crate::funky::sync(enabled);
+    }
+    saved
 }
 
 /// Keep the checkboxes truthful after a change made elsewhere.

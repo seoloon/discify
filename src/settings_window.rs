@@ -92,6 +92,7 @@ fn changed(apply: impl FnOnce()) {
     apply();
     tray::sync();
     refresh();
+    crate::funky::refresh();
 }
 
 /// Write slider changes now (release, close, or `SAVE_EVERY` after the first step).

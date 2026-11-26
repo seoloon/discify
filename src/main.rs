@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use discify::{app, autostart, hotkeys, settings, settings_window, tray, widget_window};
+use discify::{app, autostart, funky, hotkeys, settings, settings_window, tray, widget_window};
 
 fn main() -> Result<(), slint::PlatformError> {
     widget_window::select_backend()?;
@@ -15,6 +15,12 @@ fn main() -> Result<(), slint::PlatformError> {
         eprintln!("tray: {e}");
     }
     hotkeys::init();
+    // `--funky-demo` shows the overlays as if playing (dev/testing, settings untouched).
+    if std::env::args().any(|a| a == "--funky-demo") {
+        funky::demo();
+    } else {
+        funky::sync(settings::load().appearance.funky_mode);
+    }
     // `discify --settings` opens the settings window at launch (dev/testing;
     // normally it is opened from the tray).
     if std::env::args().any(|a| a == "--settings") {

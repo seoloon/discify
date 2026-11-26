@@ -1,13 +1,13 @@
 //! Win32 bits winit does not expose: keeping the widget out of the taskbar
 //! and Alt-Tab (`WS_EX_TOOLWINDOW`), the screen cursor position and the
-//! primary monitor's work area.
+//! primary monitor's work area, and whether Windows animations are on.
 use slint::winit_030::winit;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForSystem};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, SPI_GETWORKAREA, STYLESTRUCT, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, SPI_GETCLIENTAREAANIMATION, SPI_GETWORKAREA, STYLESTRUCT, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SetWindowLongPtrW, SystemParametersInfoW, WINDOW_EX_STYLE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     WS_OVERLAPPEDWINDOW,
 };
@@ -38,6 +38,21 @@ pub fn centred_on_primary(w: f64, h: f64) -> Option<(i32, i32)> {
         let (ow, oh) = (r.right - r.left, r.bottom - r.top);
         Some((work.left + (work.right - work.left - ow) / 2, work.top + (work.bottom - work.top - oh) / 2))
     }
+}
+
+
+/// Windows « Effets d'animation » (Accessibility > Visual effects); on if unreadable.
+pub fn animations_enabled() -> bool {
+    let mut on = windows::core::BOOL(1);
+    let read = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some((&raw mut on).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    read.is_err() || on.as_bool()
 }
 
 fn tool_style(ex: u32) -> u32 {

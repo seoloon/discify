@@ -27,23 +27,45 @@ thread_local! {
     static FADE_TIMER: Timer = Timer::default();
     static SAVE_TIMER: Timer = Timer::default();
     static CREATING_WIDGET: Cell<bool> = const { Cell::new(false) };
+    static CREATING_OVERLAY: Cell<bool> = const { Cell::new(false) };
     /// `window.size_scale`, clamped.
     static SCALE: Cell<f64> = const { Cell::new(1.0) };
     static RESIZE: Cell<Option<Resize>> = const { Cell::new(None) };
 }
 
 /// Select the winit backend. Its window-attributes hook is backend-wide, so it
-/// asks `skips_taskbar()`: only the widget (created through `create()`) loses
-/// its taskbar button; other windows (settings, Task 6) keep theirs.
+/// asks `skips_taskbar()`: only the widget (created through `create()`) and
+/// the Funky overlays lose their taskbar button; other windows (settings)
+/// keep theirs. Overlays are also never activated when shown.
 pub fn select_backend() -> Result<(), slint::PlatformError> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
-        .with_winit_window_attributes_hook(|attrs| attrs.with_skip_taskbar(skips_taskbar()))
+        .with_winit_window_attributes_hook(|attrs| {
+            attrs.with_skip_taskbar(skips_taskbar()).with_active(!CREATING_OVERLAY.get())
+        })
         .select()
 }
 
 fn skips_taskbar() -> bool {
-    CREATING_WIDGET.get()
+    CREATING_WIDGET.get() || CREATING_OVERLAY.get()
+}
+
+/// Run `f` (which must create the window adapter) with the hook in "Funky overlay" mode.
+pub fn while_creating_overlay<T>(f: impl FnOnce() -> T) -> T {
+    CREATING_OVERLAY.set(true);
+    let out = f();
+    CREATING_OVERLAY.set(false);
+    out
+}
+
+/// Connected monitors: physical position and size, and scale factor.
+pub fn monitors() -> Vec<(i32, i32, u32, u32, f64)> {
+    with_winit(|w| {
+        w.available_monitors()
+            .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height, m.scale_factor()))
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Run `f` with the hook in "widget" mode. Slint builds the window attributes
