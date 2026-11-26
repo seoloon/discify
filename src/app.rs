@@ -99,6 +99,7 @@ fn start_audio() {
 }
 
 fn on_waveform(wave: Waveform) {
+    crate::funky::hear(&wave);
     WAVES.with(|models| {
         for m in models {
             for (i, v) in analysis::reduce(&wave.bands, m.row_count()).into_iter().enumerate() {
@@ -108,11 +109,14 @@ fn on_waveform(wave: Waveform) {
     });
 }
 
-/// Capture the playing app's audio only while the widget is visible, playing
-/// and shows a waveform (not Shell); a new source pid re-attaches.
-fn sync_capture(run: bool) {
-    let shows_wave = with_ui(|ui| ui.get_layout() != "shell").unwrap_or(false);
-    let pid = STATE.with_borrow(|s| s.snapshot.as_ref().and_then(|s| s.source_pid)).filter(|_| run && shows_wave);
+/// Capture the playing app's audio only while it plays and either the widget
+/// shows a waveform (visible, not Shell) or Funky Mode is on; a new source
+/// pid re-attaches.
+pub fn sync_capture() {
+    let widget = widget_window::is_visible() && with_ui(|ui| ui.get_layout() != "shell").unwrap_or(false);
+    let pid = STATE
+        .with_borrow(|s| s.snapshot.as_ref().filter(|s| s.playing).and_then(|s| s.source_pid))
+        .filter(|_| widget || crate::funky::is_on());
     CAPTURE.with_borrow_mut(|c| {
         if let Some((tx, sent)) = c
             && *sent != pid
@@ -244,7 +248,7 @@ pub fn visibility_changed() {
     let shown = widget_window::is_visible();
     with_ui(|ui| ui.global::<Now>().set_shown(shown));
     let run = is_playing() && shown;
-    sync_capture(run);
+    sync_capture();
     TICKER.with(|t| match (run, t.running()) {
         (true, false) => t.start(TimerMode::Repeated, TICK, update_progress),
         (false, true) => t.stop(),

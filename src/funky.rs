@@ -4,7 +4,9 @@
 //! onto the design's edge ring.
 //!
 //! The overlays exist only while Funky Mode is on (`sync`). While paused they
-//! fade out and the frame timer stops, so they cost no CPU.
+//! fade out and the frame timer stops, so they cost no CPU. With the audio
+//! capture (`audio::listening`), bass onsets, loudness and the estimated tempo
+//! drive them, and silence fades them out; without, the pseudo-BPM clock does.
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -14,7 +16,7 @@ use slint::{Color, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSi
 
 use crate::settings;
 use crate::ui::{FunkyWindow, HaloPiece, LedSeg, Shape};
-use crate::{app, widget_window, win32};
+use crate::{app, audio, widget_window, win32};
 
 /// ~30 fps: the slowest motion (gradient turn, LED chase) needs no more, and
 /// every frame repaints a whole screen on the software renderer.
@@ -28,11 +30,12 @@ const DESIGN: [[u8; 3]; 3] = [[0xFF, 0xB8, 0x6B], [0xE0, 0x45, 0x7B], [0x8B, 0x5
 const WARM_WHITE: [u8; 3] = [0xFF, 0xF1, 0xDD];
 const LEDS: usize = 148;
 
-/// The tempo the overlay follows, in BPM.
-/// Task 8 replaces this with the real BPM from the audio capture when known.
-fn tempo(track_key: Option<&str>) -> f32 {
-    pseudo_bpm(track_key.unwrap_or("idle"))
-}
+/// Without fresh audio for this long, the capture is hearing silence.
+const SILENCE: Duration = Duration::from_millis(250);
+/// The followed tempo glides to a new estimate with this time constant (s).
+const BPM_GLIDE: f64 = 1.0;
+/// Pulling the beat grid toward the onsets changes its speed by at most this fraction.
+const NUDGE: f64 = 0.25;
 
 // ---- Pure beat maths (unit-tested below) ----
 
@@ -93,6 +96,23 @@ pub fn bars_at(position_secs: f64, bpm: f32, speed: f32) -> f64 {
     position_secs * f64::from(bpm) * f64::from(speed) / 240.0
 }
 
+/// The beat clock `dt` s later at `bpm` x `speed`, catching up on the
+/// pending `nudge` (bars) at up to `NUDGE` of its pace: a tempo, speed or
+/// nudge change alters the pace, never the phase, and it never runs backward.
+pub fn advance(bars: f64, nudge: &mut f64, bpm: f32, speed: f32, dt: f64) -> f64 {
+    let rate = f64::from(bpm * speed).max(0.0) / 240.0; // bars per second
+    let step = nudge.clamp(-NUDGE * rate * dt, NUDGE * rate * dt);
+    *nudge -= step;
+    bars + rate * dt + step
+}
+
+/// The nudge toward an onset heard at `bars`: half the way to the nearest
+/// beat, less the further off-beat it is (nothing at the half beat).
+pub fn pull(bars: f64) -> f64 {
+    let off = (bars * 4.0).round() - bars * 4.0; // beats, -0.5..0.5
+    off / 4.0 * 0.5 * (1.0 - 2.0 * off.abs())
+}
+
 /// 1..=4, the beat of the bar `bars` falls in.
 pub fn beat_in_bar(bars: f64) -> u8 {
     ((bars.rem_euclid(1.0) * 4.0) as u8).min(3) + 1
@@ -111,7 +131,8 @@ pub struct Pulse {
     pub warm: f32,
 }
 
-/// Ring keyframes, 8 steps per bar (funky.md table); index 6 is beat 4.
+/// Ring keyframes, 8 steps per bar (funky.md table): even steps are a beat's
+/// impact, odd steps its rest; index 6 is beat 4.
 const RING: [f32; 8] = [0.95, 0.5, 0.95, 0.5, 0.95, 0.5, 1.0, 0.5];
 const BRIGHT: [f32; 8] = [1.2, 1.0, 1.2, 1.0, 1.2, 1.0, 1.75, 1.0];
 const HALO: [f32; 8] = [0.5, 0.12, 0.5, 0.12, 0.5, 0.12, 1.0, 0.12];
@@ -120,10 +141,15 @@ const LED_BRIGHT: [f32; 8] = [1.35, 1.0, 1.35, 1.0, 1.35, 1.0, 2.3, 1.0];
 /// Warm-white pull at the beat-4 peak, at the design's emphasis.
 const WARM: f32 = 0.3;
 
+/// The ring between impacts (the table's odd steps).
+pub const REST: Pulse = Pulse { ring: RING[1], bright: BRIGHT[1], halo: HALO[1], warm: 0.0 };
+/// The strobe between flashes.
+const BLACK: Pulse = Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
+
 /// The design's beat-4 values are drawn at « Force » 150 %; 100 % makes
 /// beat 4 identical to beats 1–3 (legacy: emphasis 1x = no accent), and
 /// higher values push it further.
-fn accent(table: &[f32; 8], emphasis: Option<f32>) -> f32 {
+fn accented(table: &[f32; 8], emphasis: Option<f32>) -> f32 {
     let k = emphasis.map_or(0.0, |e| (e - 1.0) / 0.5);
     table[0] + (table[6] - table[0]) * k
 }
@@ -135,100 +161,113 @@ fn impact(beat: i64, every: u64) -> bool {
     (beat + 1).rem_euclid(every.max(1) as i64) == 0
 }
 
-/// Keyframe value of `table` (beat 4 replaced by `beat4`) at `bars`,
-/// eased out after each step like the CSS animation. A beat without its
-/// impact (`impact`) stays at the low value, so no jump happens on it.
-fn keyframes(table: &[f32; 8], beat4: f32, bars: f64, every: u64) -> f32 {
-    let at = |s: i64| {
-        let i = s.rem_euclid(8) as usize;
-        if i % 2 == 0 && !impact(s.div_euclid(2), every) {
-            table[i + 1]
-        } else if i == 6 {
-            beat4
-        } else {
-            table[i]
-        }
-    };
-    let pos = bars * 8.0;
-    let step = pos.floor();
-    let (a, b) = (at(step as i64), at(step as i64 + 1));
-    a + (b - a) * ease_out((pos - step) as f32)
-}
-
 /// Brightness scaled by intensity around 1 (the « luminosité max »).
 fn scaled_bright(b: f32, intensity: f32) -> f32 {
     1.0 + (b - 1.0) * intensity
 }
 
-/// The breathing ring at `bars` (funky.md « Pulsation »), impacts on one
-/// beat in `every` (1 up to 3 beats/s).
-pub fn pulse(bars: f64, t: Tuning, every: u64) -> Pulse {
-    let warm4 = t.emphasis.map_or(0.0, |e| (WARM * (e - 1.0) / 0.5).clamp(0.0, 0.6));
-    Pulse {
-        ring: keyframes(&RING, accent(&RING, t.emphasis).min(1.0), bars, every),
-        bright: scaled_bright(keyframes(&BRIGHT, accent(&BRIGHT, t.emphasis), bars, every), t.intensity),
-        halo: keyframes(&HALO, accent(&HALO, t.emphasis).min(1.0), bars, every),
-        warm: keyframes(&[0.0; 8], warm4, bars, every),
-    }
+/// The ring at an impact (the table's even steps, beat 4's for an
+/// `accent`) and the LED crown brightness then (×1.35, ×2.3 on beat 4).
+pub fn peak(accent: bool, t: Tuning) -> (Pulse, f32) {
+    let at = |table: &[f32; 8]| if accent { accented(table, t.emphasis) } else { table[0] };
+    let warm = if accent { t.emphasis.map_or(0.0, |e| (WARM * (e - 1.0) / 0.5).clamp(0.0, 0.6)) } else { 0.0 };
+    let pulse = Pulse { ring: at(&RING).min(1.0), bright: scaled_bright(at(&BRIGHT), t.intensity), halo: at(&HALO).min(1.0), warm };
+    (pulse, scaled_bright(at(&LED_BRIGHT), t.intensity))
 }
 
-/// LED crown brightness at `bars` (×1.35 on beats, ×2.3 on beat 4).
-pub fn led_bright(bars: f64, t: Tuning, every: u64) -> f32 {
-    scaled_bright(keyframes(&LED_BRIGHT, accent(&LED_BRIGHT, t.emphasis), bars, every), t.intensity)
+/// How much of an impact shows `age` s after it, `dur` s long: 1 → 0
+/// eased out (funky.md « ease-out après chaque impact »), 0 outside.
+pub fn envelope(age: f64, dur: f64) -> f32 {
+    if (0.0..dur).contains(&age) { 1.0 - ease_out((age / dur) as f32) } else { 0.0 }
+}
+
+impl Pulse {
+    /// `REST` moved `e` of the way toward `self`.
+    fn over_rest(self, e: f32) -> Pulse {
+        let l = |a: f32, b: f32| a + (b - a) * e;
+        Pulse { ring: l(REST.ring, self.ring), bright: l(REST.bright, self.bright), halo: l(REST.halo, self.halo), warm: l(0.0, self.warm) }
+    }
 }
 
 /// WCAG 2.3.1: at most 3 flashes in any second.
 pub const MAX_FLASHES_PER_SEC: f64 = 3.0;
 
-/// Flash one beat in this many so the strobe stays under the cap (funky.md:
-/// « au-delà, ne flasher qu'un temps sur deux »; more if the tempo needs it).
+/// Fastest steady beat that gets every impact: 1/3 s apart plus a frame
+/// of jitter, so the 1/3 s gate in `drive` never drops one of them.
+const MAX_STEADY: f64 = 1.0 / (1.0 / MAX_FLASHES_PER_SEC + 0.034);
+
+/// Without capture, one beat in this many (1, 2, 4...: beat 4 always keeps
+/// its impact) gets an impact, so they stay regular and under the cap
+/// (funky.md: « au-delà, ne flasher qu'un temps sur deux »).
 pub fn strobe_every(beats_per_sec: f64) -> u64 {
-    (beats_per_sec / MAX_FLASHES_PER_SEC).ceil().max(1.0) as u64
-}
-
-/// Strobe at `bars`: the beat's peak for the first 1/8 bar of each flashed
-/// beat, black otherwise; never anything in between.
-pub fn strobe(bars: f64, every: u64, t: Tuning) -> Pulse {
-    let beats = bars * 4.0;
-    let n = beats.floor();
-    let flashed = impact(n as i64, every);
-    if !flashed || beats - n >= 0.5 {
-        return Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
+    let mut every = 1u64;
+    while beats_per_sec / every as f64 > MAX_STEADY && every < 1 << 16 {
+        every *= 2;
     }
-    // The keyframe value at the impact itself.
-    pulse(n / 4.0, t, 1)
+    every
 }
 
-/// Hard safety net for the strobe cap: a flash may only start 1/3 s after the
-/// previous one started, whatever the tempo, speed or phase jumps do.
-#[derive(Default)]
-pub struct FlashCap {
-    last_onset: Option<f64>,
-    wanted: bool,
-    lit: bool,
+/// What the audio capture heard, for one frame. `drive` gets `None` without
+/// capture (it then follows the beat clock).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Heard {
+    /// Loudness 0..1 against the recent peak (`audio::onset::loudness`), 0 in silence.
+    pub loud: f32,
+    /// A bass onset this frame: its strength (>= 1 = the strongest lately).
+    pub onset: Option<f32>,
 }
 
-impl FlashCap {
-    /// `now` in seconds; `wanted` = the strobe asks for light this frame.
-    /// Returns whether to light it.
-    pub fn gate(&mut self, now: f64, wanted: bool) -> bool {
-        if wanted && !self.wanted {
-            self.lit = self.last_onset.is_none_or(|t| now - t >= 1.0 / MAX_FLASHES_PER_SEC);
-            if self.lit {
-                self.last_onset = Some(now);
-            }
-        }
-        self.wanted = wanted;
-        self.lit &= wanted;
-        self.lit
+/// Loudness at which brightness and halo are the design's (also the value
+/// without capture).
+const NEUTRAL: f32 = 0.5;
+/// Loudness glides toward the heard one with this time constant (s)...
+const LOUD_GLIDE: f64 = 0.5;
+/// ...and by at most this much per frame, whatever the frame rate.
+const LOUD_STEP: f32 = 0.03;
+
+/// An accepted impact, frozen when it started.
+#[derive(Clone, Copy, Debug)]
+struct Hit {
+    /// Start (s).
+    at: f64,
+    /// Length (s): 1/8 bar at the tempo then.
+    dur: f64,
+    /// 0.5..1, from the onset's strength.
+    amp: f32,
+    peak: Pulse,
+    led: f32,
+}
+
+/// What `drive` remembers between frames. Every luminance or hue jump (ring,
+/// halo and LED impacts, strobe flashes, « Aléatoire » colour changes) starts
+/// as an impact here, impacts start at least 1/3 s apart, and between them
+/// everything only falls back to rest or glides with the loudness: at most 3
+/// jumps per second, whatever the audio, tempo, phase or sliders do.
+pub struct Impacts {
+    /// Time of the previous frame (s).
+    secs: f64,
+    /// Start of the last impact (s).
+    last: Option<f64>,
+    hit: Option<Hit>,
+    /// The beat-clock beat seen last (without capture).
+    beat: Option<i64>,
+    /// Impacts since the last accent (with capture).
+    since_accent: u32,
+    /// « Aléatoire » colour step: one per impact.
+    colour: i64,
+    /// Glided loudness.
+    loud: f32,
+}
+
+impl Default for Impacts {
+    fn default() -> Self {
+        Self { secs: 0.0, last: None, hit: None, beat: None, since_accent: 0, colour: 0, loud: NEUTRAL }
     }
 }
-
 
 /// One frame of drive: every time- and tempo-dependent value the overlays
-/// show. THE SEAM for an audio-driven Funky Mode: today `drive()` derives it
-/// from the pseudo-BPM clock; another source producing a `Drive` per frame
-/// replaces it without touching the rendering (`Run::render`).
+/// show. `drive()` is the only place that makes it; `Run::render` only
+/// consumes it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drive {
     /// Ring and halo levels plus the beat impact (brightness, warm white).
@@ -242,40 +281,80 @@ pub struct Drive {
     pub motion: Option<f64>,
     /// Beat of the bar for the tempo dots (1..=4), 0 = none.
     pub beat: u8,
-    /// Colour step: « Aléatoire » re-rolls when it changes, i.e. on impact
-    /// beats only (at most 3/s); frozen while still.
+    /// Colour step: « Aléatoire » re-rolls when it changes, i.e. on impacts
+    /// only (at most 3/s); frozen while still.
     pub beats: i64,
     /// Tempo shown by the indicator (BPM x speed).
     pub bpm: f32,
 }
 
-/// The drive at `bars` of a `bpm` clock (`secs` = steady time for the
-/// breathing and the flash cap). Windows animations off: 6 s breathing, no
-/// flash, no motion (funky.md).
+/// The drive at `bars` of a `bpm` beat clock (`secs` = steady time). With
+/// `heard` (audio capture on), bass onsets make the impacts and flashes and
+/// loudness lifts brightness and halo; without, every beat (one in
+/// `strobe_every`) does. The clock moves the gradient, chase, lasers and
+/// tempo dots either way. Windows animations off: 6 s breathing, no flash,
+/// no motion, no impact (funky.md).
 #[allow(clippy::too_many_arguments)]
-pub fn drive(bars: f64, secs: f64, bpm: f32, t: Tuning, strobing: bool, reduced: bool, playing: bool, cap: &mut FlashCap) -> Drive {
+pub fn drive(
+    bars: f64,
+    secs: f64,
+    bpm: f32,
+    t: Tuning,
+    strobing: bool,
+    reduced: bool,
+    playing: bool,
+    heard: Option<Heard>,
+    st: &mut Impacts,
+) -> Drive {
     let shown_bpm = bpm * t.speed;
+    let target = heard.map_or(NEUTRAL, |h| if h.loud.is_finite() { h.loud.clamp(0.0, 1.0) } else { 0.0 });
+    let k = ((secs - st.secs).max(0.0) / LOUD_GLIDE).min(1.0) as f32;
+    st.loud += ((target - st.loud) * k).clamp(-LOUD_STEP, LOUD_STEP);
+    st.secs = secs;
     if reduced {
         // Still: no impact, no colour change (`beats` frozen).
         let b = breathe(secs);
         let pulse = Pulse { ring: b, bright: 1.0, halo: b, warm: 0.0 };
         return Drive { pulse, led_bright: 1.0, lit: true, motion: None, beat: 0, beats: 0, bpm: shown_bpm };
     }
-    // Every luminance or hue jump (pulse impact, strobe flash, « Aléatoire »
-    // colour change) happens on one beat in `every`: at most 3 per second.
-    let every = strobe_every(f64::from(shown_bpm) / 60.0);
     let n = (bars * 4.0).floor() as i64;
-    let (pulse, lit) = if strobing {
-        let s = strobe(bars, every, t);
-        let lit = cap.gate(secs, s.ring > 0.0);
-        (if lit { s } else { Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 } }, lit)
-    } else {
-        (pulse(bars, t, every), true)
+    // This frame's impact, if any: (amplitude, accent).
+    let wanted = match heard {
+        // The clock: each new beat, one in `every`; beat 4 is the accent.
+        None => {
+            let every = strobe_every(f64::from(shown_bpm) / 60.0);
+            (st.beat.replace(n) != Some(n) && impact(n, every)).then_some((1.0, n.rem_euclid(4) == 3))
+        }
+        // The audio: each onset, weaker ones smaller. The bar position is
+        // unknown, so the accent goes to the strongest onsets, one in 4 at most.
+        Some(h) => h.onset.filter(|s| *s > 0.0).map(|s| (s.clamp(0.5, 1.0), s >= 1.0 && st.since_accent >= 3)),
     };
+    if let Some((amp, accent)) = wanted
+        && st.last.is_none_or(|l| secs - l >= 1.0 / MAX_FLASHES_PER_SEC)
+    {
+        let (peak, led) = peak(accent, t);
+        st.hit = Some(Hit { at: secs, dur: 30.0 / f64::from(shown_bpm.max(1.0)), amp, peak, led });
+        st.last = Some(secs);
+        st.colour += 1;
+        st.since_accent = if accent { 0 } else { st.since_accent.saturating_add(1) };
+    }
+    let (mut pulse, mut led_bright, lit) = match st.hit {
+        // Strobe: the impact's peak for its 1/8 bar, black otherwise, nothing in between.
+        Some(h) if strobing && (0.0..h.dur).contains(&(secs - h.at)) => (h.peak.over_rest(h.amp), 1.0 + (h.led - 1.0) * h.amp, true),
+        _ if strobing => (BLACK, 1.0, false),
+        Some(h) => {
+            let e = h.amp * envelope(secs - h.at, h.dur);
+            (h.peak.over_rest(e), 1.0 + (h.led - 1.0) * e, true)
+        }
+        None => (REST, 1.0, true),
+    };
+    // Loudness lifts brightness and halo (the design's levels at NEUTRAL).
+    let lift = 1.0 + 0.3 * (st.loud - NEUTRAL);
+    pulse.bright *= lift;
+    led_bright *= lift;
+    pulse.halo = (pulse.halo * (1.0 + 1.2 * (st.loud - NEUTRAL))).min(1.0);
     let beat = if playing { beat_in_bar(bars) } else { 0 };
-    // Steps on each impact beat only (n + 1 a multiple of `every`).
-    let beats = (n + 1).div_euclid(every as i64);
-    Drive { pulse, led_bright: led_bright(bars, t, every), lit, motion: Some(bars), beat, beats, bpm: shown_bpm }
+    Drive { pulse, led_bright, lit, motion: Some(bars), beat, beats: st.colour, bpm: shown_bpm }
 }
 
 /// Windows animations off: slow 6 s breathing, 0.6 → 0.9 → 0.6 (neon.html
@@ -575,6 +654,38 @@ fn rgb(hex: &str) -> Option<[u8; 3]> {
     app::hex_to_color(hex).map(|c| [c.red(), c.green(), c.blue()])
 }
 
+/// The latest from the audio capture (`hear`), taken by `Run::draw`.
+#[derive(Default)]
+struct Ear {
+    /// When the last frame came; none come during silence.
+    at: Option<Instant>,
+    loud: f32,
+    /// An onset not drawn yet.
+    onset: Option<f32>,
+    /// The latest tempo estimate.
+    bpm: Option<f32>,
+}
+
+/// One frame from the audio capture (~60/s while it hears sound).
+pub fn hear(w: &audio::Waveform) {
+    RUN.with_borrow_mut(|r| {
+        let Some(r) = r else { return };
+        r.ear.at = Some(Instant::now());
+        r.ear.loud = w.loud;
+        if w.onset > 0.0 {
+            r.ear.onset = Some(w.onset);
+        }
+        if w.bpm > 0.0 {
+            r.ear.bpm = Some(w.bpm);
+        }
+    });
+}
+
+/// Funky Mode is on (its overlays exist).
+pub fn is_on() -> bool {
+    RUN.with_borrow(Option::is_some)
+}
+
 struct Run {
     overlays: Vec<Overlay>,
     monitors: Vec<Monitor>,
@@ -586,12 +697,22 @@ struct Run {
     key: Option<String>,
     playing: bool,
     palette: Option<[[u8; 3]; 3]>,
+    /// Tempo followed (BPM), gliding toward the estimate or `pseudo`.
     bpm: f32,
-    /// When, and at which track position (s), the beat clock was last set.
-    anchor: (Instant, f64),
+    /// The track's pseudo-BPM, followed without capture.
+    pseudo: f32,
+    /// The beat clock (bars): integrated frame by frame, so tempo and speed
+    /// changes alter its pace, never its phase.
+    bars: f64,
+    /// Pending pull of `bars` toward the onsets.
+    nudge: f64,
+    drawn: Instant,
+    ear: Ear,
     /// Start, from, to.
     fade: (Instant, f32, f32),
-    cap: FlashCap,
+    /// The last frame was rendered with some opacity.
+    shown: bool,
+    impacts: Impacts,
     epoch: Instant,
     random: [[u8; 3]; 2],
     last_beat: i64,
@@ -626,7 +747,7 @@ pub fn sync(enabled: bool) {
                 let _ = o.ui.hide();
             }
         }
-        return;
+        return app::sync_capture();
     }
     if RUN.with_borrow(Option::is_some) {
         return refresh();
@@ -644,10 +765,15 @@ pub fn sync(enabled: bool) {
             key: None,
             playing: false,
             palette: None,
-            bpm: tempo(None),
-            anchor: (now, 0.0),
+            bpm: pseudo_bpm("idle"),
+            pseudo: pseudo_bpm("idle"),
+            bars: 0.0,
+            nudge: 0.0,
+            drawn: now,
+            ear: Ear::default(),
             fade: (now, 0.0, 0.0),
-            cap: FlashCap::default(),
+            shown: false,
+            impacts: Impacts::default(),
             epoch: now,
             random: [DESIGN[0], DESIGN[1]],
             last_beat: i64::MIN,
@@ -659,6 +785,7 @@ pub fn sync(enabled: bool) {
     });
     rebuild();
     refresh();
+    app::sync_capture();
 }
 
 /// One overlay per connected monitor (again). With no monitor known yet
@@ -784,12 +911,15 @@ pub fn refresh() {
         run.palette = p.palette.as_ref().and_then(|p| Some([rgb(&p.accent)?, rgb(&p.dominant)?, rgb(&p.secondary)?]));
         let level = run.fade_level(now);
         if p.key != run.key {
-            run.bpm = tempo(p.key.as_deref());
+            run.pseudo = pseudo_bpm(p.key.as_deref().unwrap_or("idle"));
+            if !audio::listening() {
+                run.bpm = run.pseudo; // hidden by the fade; an estimate glides instead
+            }
             run.key = p.key;
-            run.anchor = (now, p.position.as_secs_f64());
+            run.bars = bars_at(p.position.as_secs_f64(), run.bpm, run.cfg.tuning.speed);
             run.fade = (now, 0.0, if p.playing { 1.0 } else { 0.0 });
         } else if p.playing != run.playing {
-            run.anchor = (now, p.position.as_secs_f64());
+            run.bars = bars_at(p.position.as_secs_f64(), run.bpm, run.cfg.tuning.speed);
             run.fade = (now, level, if p.playing { 1.0 } else { 0.0 });
         }
         run.playing = p.playing;
@@ -854,15 +984,35 @@ impl Run {
         self.seed
     }
 
-    /// One frame: the drive from the beat clock, rendered on every overlay.
-    /// Returns whether more frames are needed.
+    /// One frame: advance the beat clock, take what the capture heard, and
+    /// render the drive on every overlay. Returns whether more frames are needed.
     fn draw(&mut self, now: Instant) -> bool {
         let t = self.cfg.tuning;
-        let bars = bars_at(self.anchor.1 + (now - self.anchor.0).as_secs_f64(), self.bpm, t.speed);
+        let dt = (now - self.drawn).as_secs_f64().min(0.25);
+        self.drawn = now;
+        // Capture on: follow the audio. Off, failed, or the app was never heard: the pseudo-BPM clock.
+        let listening = audio::listening();
+        let fresh = self.ear.at.is_some_and(|at| now - at < SILENCE);
+        let onset = self.ear.onset.take().filter(|_| fresh);
+        let heard = listening.then_some(Heard { loud: if fresh { self.ear.loud } else { 0.0 }, onset });
+        let target = if listening { self.ear.bpm.unwrap_or(self.bpm) } else { self.pseudo };
+        self.bpm += (target - self.bpm) * (dt / BPM_GLIDE).min(1.0) as f32;
+        self.bars = advance(self.bars, &mut self.nudge, self.bpm, t.speed, dt);
+        if onset.is_some() {
+            self.nudge = pull(self.bars);
+        }
         let secs = (now - self.epoch).as_secs_f64();
-        let d = drive(bars, secs, self.bpm, t, self.cfg.strobe, self.reduced, self.playing, &mut self.cap);
+        let d = drive(self.bars, secs, self.bpm, t, self.cfg.strobe, self.reduced, self.playing, heard, &mut self.impacts);
+        // Silence from a listened app: fade out, and back in with the sound.
+        let on = self.playing && (!listening || fresh);
+        if on != (self.fade.2 > 0.0) {
+            self.fade = (now, self.fade_level(now), if on { 1.0 } else { 0.0 });
+        }
         let master = self.fade_level(now);
-        self.render(&d, master);
+        if master > 0.0 || self.shown {
+            self.render(&d, master);
+        }
+        self.shown = master > 0.0;
         self.playing || master > 0.0
     }
 
@@ -871,7 +1021,7 @@ impl Run {
     fn render(&mut self, d: &Drive, master: f32) {
         if d.beats != self.last_beat {
             self.last_beat = d.beats;
-            // Legacy « Aléatoire »: a new pair of hues on every beat.
+            // Legacy « Aléatoire »: a new pair of hues on every impact.
             let (a, b) = (self.next_random() % 360, self.next_random() % 360);
             self.random = [hue_color(a as f32), hue_color(b as f32)];
         }
@@ -982,45 +1132,56 @@ mod tests {
         assert!((bars_at(60.0, 120.0, 2.0) - 60.0).abs() < 1e-9);
     }
 
+    fn near(a: Pulse, b: Pulse) -> bool {
+        close(a.ring, b.ring) && close(a.bright, b.bright) && close(a.halo, b.halo) && close(a.warm, b.warm)
+    }
+
     #[test]
-    fn pulse_hits_the_design_table_at_each_step() {
+    fn clock_impacts_hit_the_design_table_at_each_step() {
         let ring = [0.95, 0.5, 0.95, 0.5, 0.95, 0.5, 1.0, 0.5];
         let bright = [1.2, 1.0, 1.2, 1.0, 1.2, 1.0, 1.75, 1.0];
         let halo = [0.5, 0.12, 0.5, 0.12, 0.5, 0.12, 1.0, 0.12];
+        let mut st = Impacts::default();
         for i in 0..8 {
-            let p = pulse(i as f64 / 8.0 + 3.0, DEFAULT, 1);
+            let bars = 3.0 + i as f64 / 8.0;
+            let p = drive(bars, bars * 240.0 / 124.0, 124.0, DEFAULT, false, false, true, None, &mut st).pulse;
             assert!(close(p.ring, ring[i]) && close(p.bright, bright[i]) && close(p.halo, halo[i]), "{i}: {p:?}");
+            assert_eq!(p.warm > 0.01, i == 6, "{i}: only beat 4 leans to warm white");
         }
-        assert!(pulse(0.75, DEFAULT, 1).warm > 0.0);
-        assert!(close(pulse(0.0, DEFAULT, 1).warm, 0.0));
-        // Eased out: most of the fall happens early in the step.
-        let early = pulse(1.0 / 16.0, DEFAULT, 1).ring;
-        assert!(early < (0.95 + 0.5) / 2.0, "{early}");
+    }
+
+    #[test]
+    fn impacts_ease_out_to_rest() {
+        assert_eq!(envelope(0.0, 0.25), 1.0);
+        assert_eq!(envelope(0.25, 0.25), 0.0);
+        assert_eq!(envelope(-0.01, 0.25), 0.0);
+        // Most of the fall happens early.
+        assert!(envelope(0.125, 0.25) < 0.5, "{}", envelope(0.125, 0.25));
+        let (p, _) = peak(false, DEFAULT);
+        assert!(near(p.over_rest(0.0), REST) && near(p.over_rest(1.0), p));
     }
 
     #[test]
     fn beat_four_is_a_plain_beat_only_when_emphasis_is_off() {
-        let off = pulse(0.75, OFF, 1);
-        assert_eq!(off, Pulse { warm: 0.0, ..pulse(0.0, OFF, 1) });
-        let on = pulse(0.75, DEFAULT, 1);
-        assert!(on.bright > off.bright && on.halo > off.halo && on.warm > 0.0);
+        assert_eq!(peak(true, OFF), peak(false, OFF));
+        let (on, led) = peak(true, DEFAULT);
+        let (plain, _) = peak(false, DEFAULT);
+        assert!(on.bright > plain.bright && on.halo > plain.halo && on.warm > 0.0 && plain.warm == 0.0);
+        assert!(close(led, 2.3) && close(peak(false, DEFAULT).1, 1.35));
         // The force slider scales only beat 4.
         let strong = Tuning { emphasis: Some(3.0), ..DEFAULT };
-        assert!(pulse(0.75, strong, 1).bright > on.bright);
-        assert_eq!(pulse(0.25, strong, 1), pulse(0.25, DEFAULT, 1));
-        assert!(pulse(0.75, strong, 1).ring <= 1.0 && pulse(0.75, strong, 1).halo <= 1.0);
+        assert!(peak(true, strong).0.bright > on.bright);
+        assert_eq!(peak(false, strong), peak(false, DEFAULT));
+        assert!(peak(true, strong).0.ring <= 1.0 && peak(true, strong).0.halo <= 1.0);
         // Force 100 % with the toggle on looks like the toggle off.
-        let flat = Tuning { emphasis: Some(1.0), ..DEFAULT };
-        assert_eq!(pulse(0.75, flat, 1), off);
-        assert!(close(led_bright(0.75, OFF, 1), led_bright(0.0, OFF, 1)));
-        assert!(close(led_bright(0.75, DEFAULT, 1), 2.3));
+        assert_eq!(peak(true, Tuning { emphasis: Some(1.0), ..DEFAULT }), peak(false, OFF));
     }
 
     #[test]
     fn intensity_scales_brightness_around_one() {
         let hi = Tuning { intensity: 2.0, ..DEFAULT };
-        assert!(close(pulse(0.0, hi, 1).bright, 1.4));
-        assert!(close(pulse(1.0 / 8.0, hi, 1).bright, 1.0));
+        assert!(close(peak(false, hi).0.bright, 1.4));
+        assert_eq!(REST.bright, 1.0);
     }
 
     #[test]
@@ -1032,181 +1193,332 @@ mod tests {
         assert_eq!(Tuning::new(1.0, 1.0, 2.0, false).emphasis, None);
     }
 
-    #[test]
-    fn strobe_is_only_on_or_off() {
-        let on: Vec<Pulse> = (0..4).map(|b| pulse(b as f64 / 4.0, DEFAULT, 1)).collect();
-        let black = Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
-        for i in 0..4000 {
-            let p = strobe(i as f64 * 0.001_37, 1, DEFAULT);
-            assert!(p == black || on.contains(&p), "{p:?}");
+    /// One frame of input to `drive()`.
+    #[derive(Clone, Copy)]
+    struct In {
+        bars: f64,
+        bpm: f32,
+        t: Tuning,
+        heard: Option<Heard>,
+    }
+
+    /// `drive()` sampled every `frame` s for `secs` s; `input(t)` gives each frame's input.
+    fn run(frame: f64, secs: f64, strobing: bool, reduced: bool, mut input: impl FnMut(f64) -> In) -> Vec<(f64, Drive)> {
+        let mut st = Impacts::default();
+        (0..(secs / frame) as usize)
+            .map(|i| {
+                let t = i as f64 * frame;
+                let x = input(t);
+                (t, drive(x.bars, t, x.bpm, x.t, strobing, reduced, true, x.heard, &mut st))
+            })
+            .collect()
+    }
+
+    /// The clock as `Run::draw` keeps it: integrated, so tempo and speed
+    /// change its pace only.
+    fn integrated() -> impl FnMut(f64, f32, f32) -> f64 {
+        let (mut bars, mut last, mut nudge) = (0.0, 0.0, 0.0);
+        move |t, bpm, speed| {
+            bars = advance(bars, &mut nudge, bpm, speed, t - last);
+            last = t;
+            bars
         }
-        // Lit for the first 1/8 bar of a beat, black for the second.
-        assert_eq!(strobe(0.01, 1, DEFAULT), on[0]);
-        assert_eq!(strobe(0.13, 1, DEFAULT), black);
-        assert_eq!(strobe(0.76, 1, DEFAULT), on[3]);
     }
 
-    #[test]
-    fn strobe_skips_beats_above_three_per_second_but_keeps_beat_four() {
-        assert_eq!(strobe_every(2.0), 1); // 120 BPM
-        assert_eq!(strobe_every(3.0), 1);
-        assert_eq!(strobe_every(144.0 * 2.5 / 60.0), 2); // legacy worst case: 6/s
-        assert_eq!(strobe_every(7.5), 3);
-        let lit = |beat: f64| strobe(beat / 4.0 + 0.01, 2, DEFAULT).ring > 0.0;
-        assert_eq!([0.0, 1.0, 2.0, 3.0].map(lit), [false, true, false, true]);
-    }
-
-    /// Times at which `event(previous, current)` fires, sampling `drive()`
-    /// every `frame` s for `secs` s; `clock(t)` gives (bars, shown BPM).
-    fn events(
-        frame: f64,
-        secs: f64,
-        strobing: bool,
-        mut clock: impl FnMut(f64) -> (f64, f32),
-        event: impl Fn(&Drive, &Drive) -> bool,
-    ) -> Vec<f64> {
-        let (mut cap, mut prev, mut out, mut t) = (FlashCap::default(), None::<Drive>, vec![], 0.0);
-        while t < secs {
-            let (bars, bpm) = clock(t);
-            let d = drive(bars, t, bpm, Tuning { speed: 1.0, ..DEFAULT }, strobing, false, true, &mut cap);
-            if prev.is_some_and(|p| event(&p, &d)) {
-                out.push(t);
+    /// Times of luminance or hue jumps: a strobe flash lights up, the colour
+    /// step changes, or the ring opacity, brightness, halo or LED crown
+    /// brightness steps up by 0.05 or more from one frame to the next, or rises
+    /// by 0.1 or more within 100 ms.
+    fn jumps(frames: &[(f64, Drive)]) -> Vec<f64> {
+        let levels = |d: &Drive| [d.pulse.ring, d.pulse.bright, d.pulse.halo, d.led_bright];
+        let (mut out, mut rising) = (vec![], false);
+        for (i, (t, d)) in frames.iter().enumerate() {
+            let window: Vec<[f32; 4]> = frames[..=i].iter().rev().take_while(|(s, _)| t - s <= 0.1 + 1e-9).map(|(_, p)| levels(p)).collect();
+            let rise = (0..4).any(|k| levels(d)[k] - window.iter().map(|l| l[k]).fold(f32::MAX, f32::min) >= 0.1);
+            let prev = i.checked_sub(1).map(|j| frames[j].1);
+            let flash = prev.is_some_and(|p| d.lit && !p.lit);
+            let hue = prev.is_some_and(|p| d.beats != p.beats);
+            let step = prev.is_some_and(|p| (0..4).any(|k| levels(d)[k] - levels(&p)[k] >= 0.05));
+            if (rise && !rising) || flash || hue || step {
+                out.push(*t);
             }
-            prev = Some(d);
-            t += frame;
+            rising = rise;
         }
         out
     }
 
-    /// The strobe lights up.
-    fn flash(p: &Drive, d: &Drive) -> bool {
-        d.lit && d.pulse.ring > 0.0 && !(p.lit && p.pulse.ring > 0.0)
+    fn max_in_any_second(events: &[f64]) -> usize {
+        events.iter().map(|&s| events.iter().filter(|&&o| o >= s && o < s + 1.0).count()).max().unwrap_or(0)
     }
 
-    /// Flash onsets through `drive()` (so through its cap).
-    fn onsets(frame: f64, secs: f64, mut bars_at_time: impl FnMut(f64) -> (f64, f64)) -> Vec<f64> {
-        events(
-            frame,
-            secs,
-            true,
-            |t| {
-                let (bars, bps) = bars_at_time(t);
-                (bars, (bps * 60.0) as f32)
-            },
-            flash,
-        )
+    fn xorshift(seed: &mut u32) -> u32 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 17;
+        *seed ^= *seed << 5;
+        *seed
     }
 
-    fn max_in_any_second(onsets: &[f64]) -> usize {
-        onsets.iter().map(|&s| onsets.iter().filter(|&&o| o >= s && o < s + 1.0).count()).max().unwrap_or(0)
+    /// 0..1.
+    fn rnd(seed: &mut u32) -> f32 {
+        xorshift(seed) as f32 / u32::MAX as f32
+    }
+
+    /// Asserts the 3/s ceiling on `frames` and returns the jump count, so
+    /// a test can check it really provoked some.
+    fn capped(what: &str, frames: &[(f64, Drive)]) -> usize {
+        let j = jumps(frames);
+        assert!(max_in_any_second(&j) <= 3, "{what}: {j:?}");
+        j.len()
     }
 
     #[test]
-    fn strobe_never_exceeds_three_flashes_per_second() {
-        // Steady tempos from legacy's slowest to well above its fastest.
-        for bpm in [96.0, 120.0, 144.0, 180.0, 240.0] {
+    fn steady_clock_keeps_under_three_jumps_per_second() {
+        // Legacy's slowest tempo to far above its fastest, strobe on and off.
+        for bpm in [96.0f32, 120.0, 144.0, 180.0, 240.0, 360.0] {
             for speed in [0.5f32, 1.0, 1.7, 2.5] {
-                let bps = f64::from(bpm) * f64::from(speed) / 60.0;
-                let o = onsets(1.0 / 60.0, 20.0, |t| (bars_at(t, bpm, speed), bps));
-                assert!(max_in_any_second(&o) <= 3, "{bpm} x {speed}: {o:?}");
+                for strobing in [false, true] {
+                    let t = Tuning { speed, ..DEFAULT };
+                    let frames = run(1.0 / 60.0, 20.0, strobing, false, |s| In { bars: bars_at(s, bpm, speed), bpm, t, heard: None });
+                    let n = capped(&format!("{bpm} x {speed}"), &frames);
+                    // Up to 2.7 beats/s every beat still pulses.
+                    let rate = f64::from(bpm * speed) / 60.0;
+                    if rate <= 2.7 {
+                        assert!(n as f64 >= rate * 20.0 - 2.0, "{bpm} x {speed}: {n}");
+                    }
+                }
             }
         }
-        // Phase jumps (re-anchoring, speed slider dragged) must not sneak
-        // extra flashes in: only drive()'s FlashCap stops these.
-        let mut seed = 7u32;
-        let o = onsets(1.0 / 30.0, 30.0, |t| {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            (bars_at(t, 144.0, 2.5) + f64::from(seed % 8) / 8.0, 6.0)
+    }
+
+    #[test]
+    fn fast_beats_keep_their_impact_on_beat_four() {
+        assert_eq!([2.0, 2.7, 3.0, 5.0, 6.0, 7.5, 12.0, f64::NAN].map(strobe_every), [1, 1, 2, 2, 4, 4, 8, 1]);
+        // Which beats of two bars flash, sampled just after each beat starts.
+        let lit = |bpm: f64| -> Vec<bool> {
+            let mut st = Impacts::default();
+            (0..8)
+                .map(|beat| {
+                    let bars = beat as f64 / 4.0 + 0.01;
+                    drive(bars, bars * 240.0 / bpm, bpm as f32, DEFAULT, true, false, true, None, &mut st).lit
+                })
+                .collect()
+        };
+        assert_eq!(lit(150.0), [true; 8]);
+        assert_eq!(lit(300.0), [false, true, false, true, false, true, false, true], "beats 2 and 4");
+        assert_eq!(lit(360.0), [false, false, false, true, false, false, false, true], "beat 4");
+        // The ring: skipped beats stay at rest, beat 4 keeps its accent.
+        let mut st = Impacts::default();
+        let at = |beat: f64, st: &mut Impacts| drive(beat / 4.0, beat / 5.0, 300.0, DEFAULT, false, false, true, None, st);
+        assert!(close(at(0.0, &mut st).pulse.ring, 0.5), "beat 1 skipped");
+        assert!(close(at(1.0, &mut st).pulse.ring, 0.95), "beat 2 kept");
+        assert!(close(at(2.0, &mut st).pulse.ring, 0.5), "beat 3 skipped");
+        let four = at(3.0, &mut st);
+        assert!(close(four.pulse.ring, 1.0) && four.led_bright > 2.0, "beat 4 kept, accented");
+    }
+
+    #[test]
+    fn strobe_is_only_on_or_off() {
+        let on = [peak(false, DEFAULT).0, peak(true, DEFAULT).0];
+        let black = Pulse { ring: 0.0, bright: 1.0, halo: 0.0, warm: 0.0 };
+        let frames = run(1.0 / 60.0, 30.0, true, false, |s| In { bars: bars_at(s, 124.0, 1.0), bpm: 124.0, t: DEFAULT, heard: None });
+        for (t, d) in &frames {
+            assert!(d.pulse == black || on.iter().any(|p| near(*p, d.pulse)), "{t}: {:?}", d.pulse);
+            assert_eq!(d.lit, d.pulse != black);
+        }
+        // Lit for the first 1/8 bar of a beat, black for the second.
+        let lit = |bars: f64| frames.iter().find(|(t, _)| bars_at(*t, 124.0, 1.0) >= bars).unwrap().1.lit;
+        assert!(lit(2.01) && !lit(2.13) && lit(2.26) && !lit(2.38));
+    }
+
+    #[test]
+    fn phase_jumps_and_slider_drags_keep_under_three_jumps_per_second() {
+        for strobing in [false, true] {
+            // Re-anchoring jumps at 600 BPM: without the gate, a jump on most frames.
+            let mut seed = 11u32;
+            let frames = run(1.0 / 30.0, 10.0, strobing, false, |t| In {
+                bars: bars_at(t, 240.0, 2.5) + f64::from(xorshift(&mut seed) % 16) / 16.0,
+                bpm: 240.0,
+                t: Tuning { speed: 2.5, ..DEFAULT },
+                heard: None,
+            });
+            assert!(capped("phase jumps", &frames) >= 15);
+            // Every slider moved every frame, on the clock and on audio.
+            for listening in [false, true] {
+                let mut seed = 5u32;
+                let mut clock = integrated();
+                let frames = run(1.0 / 60.0, 20.0, strobing, false, |t| {
+                    let tuning = Tuning::new(0.4 + 1.6 * rnd(&mut seed), 0.5 + 2.0 * rnd(&mut seed), 1.0 + 2.0 * rnd(&mut seed), rnd(&mut seed) < 0.5);
+                    let bpm = 150.0;
+                    let heard = listening.then(|| Heard { loud: 0.6, onset: xorshift(&mut seed).is_multiple_of(6).then_some(1.0) });
+                    In { bars: clock(t, bpm, tuning.speed), bpm, t: tuning, heard }
+                });
+                assert!(capped("slider drags", &frames) >= 20);
+            }
+        }
+    }
+
+    #[test]
+    fn any_audio_keeps_under_three_jumps_per_second() {
+        for strobing in [false, true] {
+            // Dense onsets (every frame) of random strength over noisy loudness.
+            let mut seed = 3u32;
+            let mut clock = integrated();
+            let frames = run(1.0 / 60.0, 20.0, strobing, false, |t| In {
+                bars: clock(t, 128.0, 1.0),
+                bpm: 128.0,
+                t: DEFAULT,
+                heard: Some(Heard { loud: rnd(&mut seed), onset: Some(3.0 * rnd(&mut seed)) }),
+            });
+            assert!(capped("dense onsets", &frames) >= 50);
+            // Track jumps: loudness slamming 0 <-> 1, onset bursts, the tempo
+            // estimate leaping 80 <-> 180, capture coming and going.
+            let mut seed = 8u32;
+            let mut clock = integrated();
+            let frames = run(1.0 / 60.0, 20.0, strobing, false, |t| {
+                let phase = (t / 0.4) as u32;
+                let bpm = if phase.is_multiple_of(2) { 80.0 } else { 180.0 };
+                let burst = phase.is_multiple_of(3) && xorshift(&mut seed).is_multiple_of(2);
+                let heard = Heard { loud: (phase % 2) as f32, onset: burst.then_some(1.5) };
+                In { bars: clock(t, bpm, 1.0), bpm, t: DEFAULT, heard: (phase % 5 != 4).then_some(heard) }
+            });
+            assert!(capped("track jumps", &frames) >= 15);
+            // Odd values: NaN, infinities, negative.
+            let odd = [f32::NAN, f32::INFINITY, -1.0, f32::NEG_INFINITY, 1e30];
+            let frames = run(1.0 / 60.0, 5.0, strobing, false, |t| {
+                let v = odd[(t * 60.0) as usize % odd.len()];
+                In { bars: bars_at(t, 120.0, 1.0), bpm: 120.0, t: DEFAULT, heard: Some(Heard { loud: v, onset: Some(v) }) }
+            });
+            capped("odd values", &frames);
+            assert!(frames.iter().all(|(_, d)| [d.pulse.ring, d.pulse.bright, d.pulse.halo, d.led_bright].iter().all(|v| v.is_finite())));
+        }
+    }
+
+    #[test]
+    fn onsets_make_the_impacts_with_capture() {
+        let onset_at = [1.0, 1.5, 2.0, 2.5];
+        let frames = run(1.0 / 60.0, 3.0, false, false, |t| In {
+            bars: bars_at(t, 133.0, 1.0),
+            bpm: 133.0,
+            t: DEFAULT,
+            heard: Some(Heard { loud: NEUTRAL, onset: onset_at.iter().any(|o| (t - o).abs() < 1e-6).then_some(0.9) }),
         });
-        assert!(!o.is_empty());
-        assert!(max_in_any_second(&o) <= 3, "{o:?}");
-    }
-
-    #[test]
-    fn drive_keeps_its_flash_cap() {
-        // Without the cap these jumps light a flash on most frames.
-        let mut seed = 11u32;
-        let raw = events(
-            1.0 / 30.0,
-            10.0,
-            true,
-            |t| {
-                seed ^= seed << 13;
-                seed ^= seed >> 17;
-                seed ^= seed << 5;
-                (bars_at(t, 240.0, 2.5) + f64::from(seed % 16) / 16.0, 600.0)
-            },
-            flash,
-        );
-        assert!(raw.len() >= 15, "the test must actually provoke flashes: {raw:?}");
-        assert!(raw.windows(2).all(|w| w[1] - w[0] >= 1.0 / 3.0 - 1e-9), "{raw:?}");
-    }
-
-    #[test]
-    fn pulse_impacts_and_random_colours_keep_under_three_per_second() {
-        // An impact = the ring rising onto a peak (> 0.9; the lows are 0.5).
-        let impact = |p: &Drive, d: &Drive| d.pulse.ring > 0.9 && p.pulse.ring <= 0.9;
-        let recolour = |p: &Drive, d: &Drive| d.beats != p.beats;
-        for bpm in [96.0f32, 144.0, 180.0, 240.0, 360.0] {
-            let bpm_x = |_: f64| bpm;
-            let clock = |t: f64| (bars_at(t, bpm, 1.0), bpm_x(t));
-            let hits = events(1.0 / 60.0, 20.0, false, clock, impact);
-            let colours = events(1.0 / 60.0, 20.0, false, clock, recolour);
-            // 60 fps sampling shifts each event by up to a frame, so events exactly
-            // 1/3 s apart can measure up to 2 frames closer.
-            let max = |o: &[f64]| o.iter().map(|&s| o.iter().filter(|&&e| e >= s && e < s + 1.0 - 2.0 / 60.0).count()).max().unwrap_or(0);
-            assert!(max(&hits) <= 3, "{bpm}: {hits:?}");
-            assert!(max(&colours) <= 3, "{bpm}: {colours:?}");
-            // Below the cap every beat still pulses.
-            if bpm <= 180.0 {
-                assert!(hits.len() as f32 >= bpm / 60.0 * 20.0 - 2.0, "{bpm}: {}", hits.len());
+        for (i, (t, d)) in frames.iter().enumerate().skip(1) {
+            let hit = onset_at.iter().any(|o| (t - o).abs() < 1e-6);
+            assert_eq!(d.pulse.ring > frames[i - 1].1.pulse.ring, hit, "{t}: {:?}", d.pulse);
+            // Not on the clock's beats: nothing between onsets but the fall back to rest.
+            if !onset_at.iter().any(|o| t - o >= 0.0 && t - o < 0.25) {
+                assert!(close(d.pulse.ring, REST.ring), "{t}: {:?}", d.pulse);
             }
         }
-        // 144 BPM x 2.5 = 6 beats/s: beats 2 and 4 keep their impact, 1 and 3 stay low.
-        let mut cap = FlashCap::default();
-        let fast = Tuning { speed: 1.0, ..DEFAULT };
-        let at = |bars: f64, cap: &mut FlashCap| drive(bars, 0.0, 360.0, fast, false, false, true, cap);
-        assert!(close(at(0.0, &mut cap).pulse.ring, 0.5), "beat 1 skipped");
-        assert!(close(at(0.25, &mut cap).pulse.ring, 0.95), "beat 2 kept");
-        assert!(close(at(0.5, &mut cap).pulse.ring, 0.5), "beat 3 skipped");
-        assert!(close(at(0.75, &mut cap).pulse.ring, 1.0), "beat 4 kept");
-        assert!(close(at(0.0, &mut cap).led_bright, 1.0) && at(0.75, &mut cap).led_bright > 2.0);
+        // A weaker onset makes a smaller impact (strength 0.9 here; 0.5 is the floor).
+        let ring = frames.iter().find(|(t, _)| (t - 1.0).abs() < 1e-6).unwrap().1.pulse.ring;
+        assert!(close(ring, 0.5 + 0.45 * 0.9), "{ring}");
+        let mut st = Impacts::default();
+        let weak = drive(0.0, 0.0, 120.0, DEFAULT, false, false, true, Some(Heard { loud: NEUTRAL, onset: Some(0.1) }), &mut st);
+        assert!(close(weak.pulse.ring, 0.5 + 0.45 * 0.5));
     }
 
     #[test]
-    fn flash_cap_holds_a_suppressed_flash_dark_until_it_ends() {
-        let mut cap = FlashCap::default();
-        assert!(cap.gate(0.0, true));
-        assert!(!cap.gate(0.1, false));
-        assert!(!cap.gate(0.2, true), "too soon");
-        assert!(!cap.gate(0.4, true), "same flash stays dark");
-        assert!(!cap.gate(0.5, false));
-        assert!(cap.gate(0.6, true));
+    fn the_accent_goes_to_the_strongest_onsets_one_in_four_at_most() {
+        let strengths = [0.7, 0.7, 0.7, 1.2, 0.7, 0.7, 1.1, 0.7, 1.3, 0.8, 1.0, 1.0];
+        let accented = [false, false, false, true, false, false, false, false, true, false, false, false];
+        for (t, want) in [(DEFAULT, accented), (OFF, [false; 12])] {
+            let mut st = Impacts::default();
+            for (i, s) in strengths.iter().enumerate() {
+                let d = drive(0.0, i as f64 * 0.5, 120.0, t, false, false, true, Some(Heard { loud: NEUTRAL, onset: Some(*s) }), &mut st);
+                assert_eq!(d.pulse.warm > 0.0, want[i], "onset {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn loudness_lifts_brightness_and_halo_and_only_glides() {
+        let settle = |loud: f32| {
+            let frames = run(1.0 / 60.0, 5.0, false, false, |t| In { bars: bars_at(t, 120.0, 1.0), bpm: 120.0, t: DEFAULT, heard: Some(Heard { loud, onset: None }) });
+            frames.last().unwrap().1
+        };
+        let (quiet, mid, loud) = (settle(0.0), settle(NEUTRAL), settle(1.0));
+        assert!(close(mid.pulse.halo, REST.halo) && close(mid.pulse.bright, 1.0) && close(mid.led_bright, 1.0), "{mid:?}");
+        assert!(quiet.pulse.halo < mid.pulse.halo && mid.pulse.halo < loud.pulse.halo);
+        assert!(quiet.pulse.bright < 1.0 && loud.pulse.bright > 1.0 && loud.led_bright > 1.0);
+        assert_eq!((quiet.pulse.ring, loud.pulse.ring), (REST.ring, REST.ring), "the ring's opacity is the impacts'");
+        // From silence to full loudness: a glide, no step above LOUD_STEP's worth.
+        let frames = run(1.0 / 30.0, 3.0, false, false, |t| In {
+            bars: 0.0,
+            bpm: 120.0,
+            t: DEFAULT,
+            heard: Some(Heard { loud: if t < 1.0 { 0.0 } else { 1.0 }, onset: None }),
+        });
+        for w in frames.windows(2) {
+            assert!((w[1].1.pulse.bright - w[0].1.pulse.bright).abs() <= 0.3 * LOUD_STEP + 1e-6);
+        }
     }
 
     #[test]
     fn drive_holds_still_without_windows_animations() {
-        let mut cap = FlashCap::default();
-        for i in 0..200 {
-            let d = drive(i as f64 * 0.05, i as f64 * 0.1, 144.0, Tuning { speed: 2.5, ..DEFAULT }, true, true, true, &mut cap);
-            assert!(d.lit && d.motion.is_none() && d.beat == 0, "{d:?}");
-            assert!(d.pulse.ring > 0.599 && d.pulse.ring < 0.901 && d.pulse.bright == 1.0);
-            assert_eq!(d.beats, 0, "« Aléatoire » colours frozen while still");
+        for heard in [None, Some(Heard { loud: 1.0, onset: Some(2.0) })] {
+            let mut st = Impacts::default();
+            for i in 0..200 {
+                let d = drive(i as f64 * 0.05, i as f64 * 0.1, 144.0, Tuning { speed: 2.5, ..DEFAULT }, true, true, true, heard, &mut st);
+                assert!(d.lit && d.motion.is_none() && d.beat == 0, "{d:?}");
+                assert!(d.pulse.ring > 0.599 && d.pulse.ring < 0.901 && d.pulse.bright == 1.0 && d.led_bright == 1.0);
+                assert_eq!(d.beats, 0, "« Aléatoire » colours frozen while still");
+            }
         }
     }
 
     #[test]
     fn drive_follows_the_clock() {
-        let mut cap = FlashCap::default();
-        let d = drive(0.75, 0.0, 124.0, DEFAULT, false, false, true, &mut cap);
-        assert_eq!((d.pulse, d.beat, d.beats, d.motion), (pulse(0.75, DEFAULT, 1), 4, 4, Some(0.75)));
+        let mut st = Impacts::default();
+        let d = drive(0.75, 0.0, 124.0, DEFAULT, false, false, true, None, &mut st);
+        assert!(near(d.pulse, peak(true, DEFAULT).0), "{d:?}");
+        assert_eq!((d.beat, d.beats, d.motion), (4, 1, Some(0.75)));
         assert_eq!(d.bpm, 124.0);
-        assert_eq!(drive(0.75, 0.0, 124.0, DEFAULT, false, false, false, &mut cap).beat, 0, "no dot while paused");
+        assert_eq!(drive(0.75, 0.0, 124.0, DEFAULT, false, false, false, None, &mut st).beat, 0, "no dot while paused");
         // Strobe: black between flashes.
-        let dark = drive(0.2, 1.0, 124.0, DEFAULT, true, false, true, &mut cap);
+        let mut st = Impacts::default();
+        drive(0.0, 0.0, 124.0, DEFAULT, true, false, true, None, &mut st);
+        let dark = drive(0.2, 0.4, 124.0, DEFAULT, true, false, true, None, &mut st);
         assert!(!dark.lit && dark.pulse.ring == 0.0);
+        // With capture the clock still moves everything, tempo dots included.
+        let d = drive(1.3, 2.0, 100.0, Tuning { speed: 2.0, ..DEFAULT }, false, false, true, Some(Heard::default()), &mut st);
+        assert_eq!((d.motion, d.beat, d.bpm), (Some(1.3), 2, 200.0));
+    }
+
+    #[test]
+    fn the_clock_stays_smooth_when_the_tempo_estimate_changes() {
+        let mut seed = 4u32;
+        let (mut bars, mut nudge) = (0.0, 0.0);
+        let dt = 1.0 / 30.0;
+        for i in 0..600 {
+            let bpm = 80.0 + 100.0 * rnd(&mut seed);
+            if i % 7 == 0 {
+                nudge = pull(bars + f64::from(rnd(&mut seed)));
+            }
+            let next = advance(bars, &mut nudge, bpm, 2.5, dt);
+            let step = next - bars;
+            let rate = f64::from(bpm * 2.5) / 240.0;
+            assert!(step >= rate * dt * (1.0 - NUDGE) - 1e-12 && step <= rate * dt * (1.0 + NUDGE) + 1e-12, "{i}: {step}");
+            bars = next;
+        }
+    }
+
+    #[test]
+    fn onsets_pull_the_beat_grid_onto_them() {
+        // Onsets every beat at 120 BPM, the clock 0.3 beat late at first.
+        let (mut bars, mut nudge, dt) = (-0.3 / 4.0, 0.0, 1.0 / 30.0);
+        let mut off = 0.0;
+        for i in 1..=600 {
+            bars = advance(bars, &mut nudge, 120.0, 1.0, dt);
+            if i % 15 == 0 {
+                // An onset: on the beat grid at t = i * dt.
+                off = bars * 4.0 - (i as f64 * dt * 2.0);
+                nudge = pull(bars);
+            }
+        }
+        assert!(off.abs() < 0.02, "still {off} beats off");
+        assert_eq!(pull(0.125), 0.0, "an off-beat onset does not pull");
+        assert!(pull(0.24) > 0.0 && pull(0.26) < 0.0);
     }
 
     #[test]

@@ -23,12 +23,11 @@ fn main() {
     ui.window().set_position(LogicalPosition::new(-30000.0, -30000.0));
     ui.window().set_size(LogicalSize::new(w, h));
     let t = Tuning { intensity: 1.0, speed: 1.0, emphasis: Some(1.5) };
-    let bars = match state.as_str() {
-        "accent" => 0.75,
-        "repos" => 0.125,
-        _ => 0.0,
+    let (p, led) = match state.as_str() {
+        "accent" => funky::peak(true, t),
+        "repos" => (funky::REST, 1.0),
+        _ => funky::peak(false, t),
     };
-    let p = funky::pulse(bars, t, 1);
     ui.set_halo_pieces(ModelRc::new(VecModel::from(funky::halo_pieces(w, h))));
     ui.set_corner_turns(ModelRc::new(VecModel::from(funky::corner_turns(w, h).to_vec())));
     ui.set_ring(p.ring);
@@ -41,7 +40,7 @@ fn main() {
     ui.set_leds(ModelRc::new(VecModel::from(leds)));
     ui.set_led_levels(ModelRc::new(VecModel::from(levels)));
     ui.set_led_style(state == "led");
-    ui.set_led_bright(funky::led_bright(0.0, t, 1));
+    ui.set_led_bright(led);
     if state == "lasers" {
         ui.set_lasers(true);
         ui.set_ring(0.75);

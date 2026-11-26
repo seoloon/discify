@@ -1,6 +1,7 @@
 //! WASAPI process loopback (Windows 10 2004+): captures what the playing app
 //! and its child processes render, event-driven, float32. Never panics: no
 //! pid or any failure decays the bands to flat.
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,7 @@ use windows::core::{IUnknown, Interface, Ref, implement};
 
 use super::Waveform;
 use super::analysis::{self, WINDOW};
+use super::onset::{self, Onsets};
 
 const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
@@ -32,6 +34,18 @@ const ACTIVATE_TIMEOUT: Duration = Duration::from_secs(2);
 const STALE: Duration = Duration::from_millis(100);
 /// `analysis::agc` level on attach: typical music, so the first frames are sane.
 const AGC_START: f32 = 0.1;
+/// Onsets this recent feed the tempo estimate (s).
+const TEMPO_MEMORY: f64 = 8.0;
+
+/// See `listening`.
+static LISTENING: AtomicBool = AtomicBool::new(false);
+
+/// The capture is attached to the source app and has heard it since it was
+/// attached: silence from it is real silence. Otherwise (no capture, failed
+/// attach, or the app renders its sound elsewhere) Funky Mode keeps its own clock.
+pub fn listening() -> bool {
+    LISTENING.load(Ordering::Relaxed)
+}
 
 /// Start the capture thread. Send `Some(pid)` to capture that process tree
 /// (a different pid re-attaches), `None` to stop. `out` gets ~60 frames per
@@ -54,7 +68,15 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
     let mut retry_at = Instant::now();
     let mut samples = vec![0.0f32; WINDOW];
     let mut last_packet = Instant::now();
+    // Per source app, kept across pause/resume (`None` in between): the AGC
+    // level, the loudness peak, whether it was heard, its onsets.
+    let mut source: Option<u32> = None;
     let mut loudness = AGC_START;
+    let mut peak = 0.0f32;
+    let mut heard = false;
+    let mut onsets = Onsets::default();
+    let mut beats: Vec<f64> = Vec::new();
+    let start = Instant::now();
     let mut scaled = vec![0.0f32; WINDOW];
     let mut wave = Waveform::FLAT;
     let mut next_frame = Instant::now();
@@ -82,7 +104,11 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
             attached = want;
             retry_at = Instant::now();
             samples.fill(0.0); // never show the previous app's audio
-            loudness = AGC_START;
+            if want.is_some() && want != source {
+                source = want;
+                (loudness, peak, heard, onsets) = (AGC_START, 0.0, false, Onsets::default());
+                beats.clear();
+            }
         }
         if let Some(pid) = want.filter(|_| cap.is_none() && Instant::now() >= retry_at) {
             match Capture::open(pid) {
@@ -107,27 +133,40 @@ fn run(pid_rx: Receiver<Option<u32>>, out: Sender<Waveform>) {
             }
         }
 
+        LISTENING.store(cap.is_some() && heard, Ordering::Relaxed);
+
         let now = Instant::now();
         if now < next_frame || (cap.is_none() && wave == Waveform::FLAT) {
             continue;
         }
         next_frame = (next_frame + FRAME).max(now);
-        let (bands, rms) = match cap {
+        let (bands, rms, bass) = match cap {
             Some(_) => {
                 let gain = analysis::agc(&mut loudness, analysis::rms(&samples));
                 for (o, s) in scaled.iter_mut().zip(&samples) {
                     *o = s * gain;
                 }
                 // `rms` stays the raw level (follows the app's volume).
-                (analysis::bands(&scaled, RATE), analysis::rms(&samples[WINDOW - RATE as usize / 60..]))
+                (analysis::bands(&scaled, RATE), analysis::rms(&samples[WINDOW - RATE as usize / 60..]), onset::bass(&scaled, RATE))
             }
-            None => ([0.0; analysis::BANDS], 0.0),
+            None => ([0.0; analysis::BANDS], 0.0, 0.0),
         };
         let was_flat = wave == Waveform::FLAT;
         for (level, target) in wave.bands.iter_mut().zip(bands) {
             analysis::smooth(level, target);
         }
         analysis::smooth(&mut wave.rms, rms);
+        heard |= cap.is_some() && wave.rms > 0.0;
+        wave.loud = onset::loudness(&mut peak, wave.rms);
+        let t = (now - start).as_secs_f64();
+        (wave.onset, wave.bpm) = match onsets.push(t, bass) {
+            Some(strength) => {
+                beats.retain(|&b| t - b < TEMPO_MEMORY);
+                beats.push(t);
+                (strength, onset::tempo(&beats).unwrap_or(0.0))
+            }
+            None => (0.0, 0.0),
+        };
         if was_flat && wave == Waveform::FLAT {
             continue; // silence: the flat frame was already sent
         }
@@ -174,7 +213,9 @@ impl Capture {
     }
 
     fn wait(&self, timeout: Duration) {
-        unsafe { WaitForSingleObject(self.event, timeout.as_millis() as u32) };
+        // Rounded up: a sub-millisecond wait truncated to 0 would spin.
+        let ms = timeout.as_micros().div_ceil(1000).min(u128::from(u32::MAX - 1)) as u32;
+        unsafe { WaitForSingleObject(self.event, ms) };
     }
 
     /// Append every pending packet, downmixed to mono, to the end of `samples`;
