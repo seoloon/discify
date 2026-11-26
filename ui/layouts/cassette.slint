@@ -1,0 +1,351 @@
+import { Theme, Tokens, Look, Now } from "../theme.slint";
+import { Card } from "../components/card.slint";
+
+// Path drawn in the parent's coordinates over a `w` x `h` area at (0, 0).
+component Draw inherits Path {
+    in property <float> w: 380;
+    in property <float> h: 220;
+    x: 0;
+    y: 0;
+    width: w * 1px;
+    height: h * 1px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: w;
+    viewbox-height: h;
+}
+
+component Mono inherits Text {
+    font-family: Tokens.font-hw-mono;
+    font-weight: 600;
+}
+
+// Reel hub at (cx, cy) in the window: Ø16 with a hole and 4 notches,
+// turned by `turns` (counter-clockwise).
+component Hub {
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    in property <float> cx;
+    in property <float> cy;
+    in property <float> turns;
+    property <angle> a: -turns * 360deg;
+    pure function notch(k: int) -> string {
+        "M " + (cx + 4.5 * sin(a + k * 90deg)) + " " + (cy - 4.5 * cos(a + k * 90deg)) + " L " + (cx + 7.5 * sin(a + k * 90deg)) + " " + (cy - 7.5 * cos(a + k * 90deg))
+    }
+    Rectangle {
+        x: (root.cx - 8) * 1px;
+        y: (root.cy - 8) * 1px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Tokens.hw-hub;
+    }
+
+    Rectangle {
+        x: (root.cx - 3) * 1px;
+        y: (root.cy - 3) * 1px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Tokens.hw-window;
+    }
+
+    Draw {
+        w: 210;
+        h: 50;
+        stroke: Tokens.hw-window;
+        stroke-width: 2px;
+        commands: root.notch(0) + " " + root.notch(1) + " " + root.notch(2) + " " + root.notch(3);
+    }
+}
+
+// VU-meter pivoting at (cx, 203): arc r 18, orange end zone, 19 px needle.
+// `level` 0..1 sweeps -48 deg (rest) .. +48 deg.
+component Vu {
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    in property <float> cx;
+    in property <float> level;
+    property <angle> a: (-48 + 96 * clamp(level, 0, 1)) * 1deg;
+    Draw {
+        stroke: Theme.hw.ink2;
+        stroke-width: 1px;
+        commands: "M " + (root.cx - 16) + " 199 A 18 18 0 0 1 " + (root.cx + 16) + " 199";
+    }
+
+    Draw {
+        stroke: Tokens.hw-accent;
+        stroke-width: 2px;
+        commands: "M " + (root.cx + 10) + " 187 A 18 18 0 0 1 " + (root.cx + 16) + " 199";
+    }
+
+    Draw {
+        stroke: Theme.hw.ink;
+        stroke-width: 1.5px;
+        stroke-line-cap: round;
+        commands: "M " + root.cx + " 203 L " + (root.cx + 19 * sin(root.a)) + " " + (203 - 19 * cos(root.a));
+    }
+
+    Rectangle {
+        x: (root.cx - 2.5) * 1px;
+        y: 200.5px;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.hw.ink;
+    }
+}
+
+// Cassette preset, docs/design/presets-materiels.md § Cassette +
+// reference/hardware/cassette.html. 380x220, radius 16. Tape radii follow
+// the progress, hubs turn while playing (fast-forward on a new track), VU
+// needles follow the captured loudness (Now.level-l / level-r, app.rs).
+export component CassetteLayout inherits Card {
+    radius: 16px;
+    fill: Theme.hw-body;
+    backdrop: false;
+    empty-color: Theme.hw.ink2;
+    outline: Theme.hw.line;
+
+    property <float> p: clamp(Now.progress, 0, 1);
+    // Hub rotation in turns: continuous while running, frozen where it
+    // stopped, plus 2 quick turns (0.5 s) when the track changes.
+    property <bool> running: Now.playing && Now.shown && Look.motion;
+    property <float> base;
+    property <duration> t0;
+    property <float> ff;
+    animate ff {
+        duration: Look.motion ? 500ms : 0ms;
+        easing: ease-in-out;
+    }
+    property <float> turns: base + (running ? (animation-tick() - t0) / 2400ms : 0) + ff;
+    changed running => {
+        if running {
+            t0 = animation-tick();
+        } else {
+            base += (animation-tick() - t0) / 2400ms;
+        }
+    }
+    property <string> title: Now.title;
+    changed title => {
+        ff += 2;
+    }
+
+    // Screws, 10 px from the corners.
+    for c in [{ x: 10, y: 10 }, { x: 370, y: 10 }, { x: 10, y: 210 }, { x: 370, y: 210 }]: Rectangle {
+        x: (c.x - 5) * 1px;
+        y: (c.y - 5) * 1px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: Theme.hw.panel;
+        border-width: 1px;
+        border-color: Theme.hw.line;
+        Rectangle {
+            x: 2px;
+            y: 4.4px;
+            width: 6px;
+            height: 1.2px;
+            border-radius: 0.6px;
+            background: Theme.hw.ink2;
+        }
+    }
+
+    // Bottom trapezoid.
+    Draw {
+        fill: Theme.hw.panel;
+        stroke: Theme.hw.line;
+        stroke-width: 1px;
+        commands: "M 92 221 L 110 160 L 270 160 L 288 221";
+    }
+
+    // Label.
+    Rectangle {
+        x: 20px;
+        y: 14px;
+        width: 340px;
+        height: 136px;
+        border-radius: 8px;
+        clip: true;
+        background: Theme.hw-label;
+        border-width: 1px;
+        border-color: Theme.hw.line;
+
+        // Orange band: « A » + C-60 · DISCIFY · TYPE II.
+        Rectangle {
+            y: 0;
+            height: 24px;
+            background: Tokens.hw-accent;
+            Rectangle {
+                x: 4px;
+                width: 18px;
+                height: 18px;
+                border-radius: 3px;
+                background: Tokens.hw-tab;
+                Mono {
+                    text: "A";
+                    font-size: 11px;
+                    color: Tokens.hw-accent;
+                }
+            }
+
+            Mono {
+                x: parent.width - 10px - self.width;
+                text: "C-60 · DISCIFY · TYPE II";
+                font-size: 9px;
+                letter-spacing: 1.08px;
+                color: Tokens.hw-tab;
+            }
+        }
+
+        // Title + time (baselines aligned), artist.
+        HorizontalLayout {
+            x: 12px;
+            y: 31px;
+            width: parent.width - 24px;
+            height: 20px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: Now.title;
+                font-size: 16px;
+                font-weight: 700;
+                color: Theme.hw-on-paper.ink;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                padding-top: 4px;
+                Mono {
+                    text: Theme.mmss(Now.position-text);
+                    font-size: 11px;
+                    color: Theme.hw-on-paper.ink;
+                }
+
+                Mono {
+                    text: " / " + Theme.mmss(Now.duration-text);
+                    font-size: 11px;
+                    color: Theme.hw-on-paper.ink2;
+                }
+            }
+        }
+
+        Text {
+            x: 12px;
+            y: 52px;
+            width: parent.width - 24px;
+            text: Now.artist;
+            font-size: 11px;
+            font-weight: 500;
+            color: Theme.hw-on-paper.ink2;
+            overflow: elide;
+        }
+
+        // Window: tape packs sized by progress, tape path, hubs, percentage.
+        Rectangle {
+            x: 65px;
+            y: 78px;
+            width: 210px;
+            height: 50px;
+            border-radius: 25px;
+            background: Tokens.hw-window;
+            border-width: 1px;
+            border-color: Theme.hw.line;
+            property <float> rl: 9 + 14 * (1 - root.p);
+            property <float> rr: 9 + 14 * root.p;
+            Rectangle {
+                x: (42 - parent.rl) * 1px;
+                y: (25 - parent.rl) * 1px;
+                width: 2 * parent.rl * 1px;
+                height: self.width;
+                border-radius: parent.rl * 1px;
+                background: Tokens.hw-tape;
+            }
+
+            Rectangle {
+                x: (168 - parent.rr) * 1px;
+                y: (25 - parent.rr) * 1px;
+                width: 2 * parent.rr * 1px;
+                height: self.width;
+                border-radius: parent.rr * 1px;
+                background: Tokens.hw-tape;
+            }
+
+            Draw {
+                w: 210;
+                h: 50;
+                stroke: Tokens.hw-tape;
+                stroke-width: 1.5px;
+                commands: "M 42 " + (25 + parent.rl) + " L 105 46 L 168 " + (25 + parent.rr);
+            }
+
+            Hub {
+                cx: 42;
+                cy: 25;
+                turns: root.turns;
+            }
+
+            Hub {
+                cx: 168;
+                cy: 25;
+                turns: root.turns;
+            }
+
+            Mono {
+                x: 105px - self.width / 2;
+                y: 29px - 8px;
+                text: Theme.percent3(root.p);
+                font-size: 8px;
+                letter-spacing: 1px;
+                color: Tokens.hw-screen-fg2;
+            }
+        }
+    }
+
+    // VU-meters L / R, two square holes.
+    property <float> level-l: Look.motion ? Now.level-l : 0;
+    property <float> level-r: Look.motion ? Now.level-r : 0;
+    animate level-l, level-r {
+        duration: 150ms;
+        easing: ease-out;
+    }
+    Vu {
+        cx: 150;
+        level: root.level-l;
+    }
+
+    Vu {
+        cx: 230;
+        level: root.level-r;
+    }
+
+    Mono {
+        x: 126px;
+        y: 174px - 8px;
+        text: "L";
+        font-size: 8px;
+        color: Theme.hw.ink2;
+    }
+
+    Mono {
+        x: 250px;
+        y: 174px - 8px;
+        text: "R";
+        font-size: 8px;
+        color: Theme.hw.ink2;
+    }
+
+    for hx in [183, 192]: Rectangle {
+        x: hx * 1px;
+        y: 190px;
+        width: 6px;
+        height: 6px;
+        background: Theme.hw.body;
+        border-width: 1px;
+        border-color: Theme.hw.line;
+    }
+}

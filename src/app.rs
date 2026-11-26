@@ -64,6 +64,9 @@ thread_local! {
     static WAVES: [Rc<VecModel<f32>>; 3] = [4, 9, 3].map(|n| Rc::new(VecModel::from(vec![0.0; n])));
     /// Capture target channel and the last target sent.
     static CAPTURE: RefCell<Option<(mpsc::Sender<Option<u32>>, Option<u32>)>> = const { RefCell::new(None) };
+    /// Cassette VU: the last `VU_LAG` levels (the R needle reads the oldest).
+    static VU: RefCell<([f32; VU_LAG], usize)> = const { RefCell::new(([0.0; VU_LAG], 0)) };
+    static VU_TIMER: Timer = Timer::default();
 }
 
 /// Start the media backend and forward its snapshots to the UI thread.
@@ -109,14 +112,41 @@ fn start_audio() {
     }
 }
 
+/// Cassette R needle lag, in frames. shortcut: counts ~60 Hz frames, not
+/// time (~0.4 s); fine while the capture runs at its usual rate.
+const VU_LAG: usize = 24;
+/// Frames stop in silence and on pause: needles fall back to rest after this.
+const VU_REST: Duration = Duration::from_millis(250);
+
 fn on_waveform(wave: Waveform) {
     crate::funky::hear(&wave);
+    let l = layouts::vu_level(wave.rms);
+    let r = VU.with_borrow_mut(|(ring, i)| {
+        let r = std::mem::replace(&mut ring[*i], l);
+        *i = (*i + 1) % VU_LAG;
+        r
+    });
+    set_levels(l, r);
+    VU_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, VU_REST, || {
+            VU.set(([0.0; VU_LAG], 0));
+            set_levels(0.0, 0.0);
+        })
+    });
     WAVES.with(|models| {
         for m in models {
             for (i, v) in analysis::reduce(&wave.bands, m.row_count()).into_iter().enumerate() {
                 m.set_row_data(i, v);
             }
         }
+    });
+}
+
+fn set_levels(l: f32, r: f32) {
+    with_ui(|ui| {
+        let now = ui.global::<Now>();
+        now.set_level_l(l);
+        now.set_level_r(r);
     });
 }
 

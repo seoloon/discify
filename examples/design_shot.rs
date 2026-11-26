@@ -67,6 +67,8 @@ fn main() {
     now.set_album("Afterglow".into());
     now.set_track_text("07 / 12".into());
     now.set_tonearm(layouts::tonearm_angle(0.46));
+    now.set_level_l(0.5); // needles upright, as in the reference PNG
+    now.set_level_r(0.5);
     // Hardware presets: `<aluminium|graphite>` as the theme, `magic` tints the paper.
     t_hw(&ui, &name);
     let look = ui.global::<Look>();
