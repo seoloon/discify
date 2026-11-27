@@ -366,7 +366,9 @@ fn spin_vinyl() {
     let now = Instant::now();
     let frame = STATE.with_borrow_mut(|s| {
         let last = s.turned_at.replace(now);
-        if !(s.spin || (turntable && s.motion)) || px == 0 {
+        // The turntable label follows Windows animations, whatever the cover shape.
+        let spins = if turntable { s.motion } else { s.spin };
+        if !spins || px == 0 {
             return None;
         }
         let speed = match s.paused_at {

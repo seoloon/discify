@@ -3,10 +3,11 @@ import { Card } from "../components/card.slint";
 
 // Path drawn in window coordinates (420 x 160).
 component Draw inherits Path {
-    x: 0;
-    y: 0;
-    width: 420px;
-    height: 160px;
+    // Slint fits the viewbox inside the stroke width; grow by it so 1 unit stays 1 px.
+    x: -self.stroke-width / 2;
+    y: -self.stroke-width / 2;
+    width: 420px + self.stroke-width;
+    height: 160px + self.stroke-width;
     viewbox-x: 0;
     viewbox-y: 0;
     viewbox-width: 420;
