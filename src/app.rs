@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Shared playback state and its binding onto the widget's Slint properties.
 use std::cell::RefCell;
 use std::rc::Rc;

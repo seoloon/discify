@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Tray icon and menu: same entries, labels and order as legacy `lib.rs`.
 use std::cell::RefCell;
 

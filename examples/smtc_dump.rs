@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Prints every SMTC snapshot: `cargo run --example smtc_dump`.
 use discify::media;
 

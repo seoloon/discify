@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Win32 bits winit does not expose: keeping the widget out of the taskbar
 //! and Alt-Tab (`WS_EX_TOOLWINDOW`), the screen cursor position and the
 //! primary monitor's work area, and whether Windows animations are on.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 use super::Source;
 
 /// Case-insensitive AUMID match; separators are dropped so `youtube-music` and `YouTube Music` both hit.

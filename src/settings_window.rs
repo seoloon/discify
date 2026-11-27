@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The settings window (docs/design/reglages.md): created on demand by
 //! `show()`, dropped on close so it costs nothing while closed. A standard
 //! framed window (taskbar button, Alt-Tab), fixed 720x560, centred on the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Renders a settings section with the design demo data and compares it to
 //! docs/design/reference/settings/<section>.png (mean absolute difference per
 //! channel, 0-255, over opaque reference pixels):

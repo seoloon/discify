@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Launch with the Windows session via `HKCU\...\CurrentVersion\Run\Discify`.
 use std::path::Path;
 

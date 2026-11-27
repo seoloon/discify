@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Cover effects the Slint software renderer cannot draw itself: the blurred
 //! backdrop (legacy BlurBackdrop.svelte) and vinyl rotation frames. Buffers
 //! are returned (not `slint::Image`, which is not `Send`) so the work can run

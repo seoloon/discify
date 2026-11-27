@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Renders a preset with the design demo data (docs/design/README.md) to
 //! `<out>/mine-<layout>-<sombre|clair|magic>[-<extra>].png`, for side-by-side
 //! checks against docs/design/reference/presets/<layout>-*.png:

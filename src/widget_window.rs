@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The widget window: visibility (manual + hide-on-pause), drag, lock,
 //! click-through, position persistence, layout size and uniform corner
 //! resize. Port of legacy `window/{widget,position}.rs`, `widget/App.svelte`

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Funky Mode (docs/design/funky.md): one transparent, click-through,
 //! always-on-top overlay per monitor, all driven by one clock so every screen
 //! shows the same phase. Port of legacy `src/funky/App.svelte` (behaviour)
@@ -793,15 +794,6 @@ struct Run {
 thread_local! {
     static RUN: RefCell<Option<Run>> = const { RefCell::new(None) };
     static TICKER: Timer = Timer::default();
-    /// `--funky-demo`: playing, from this instant.
-    static DEMO: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
-}
-
-/// `discify --funky-demo` (dev/testing): overlays on and "playing" without
-/// music, settings untouched.
-pub fn demo() {
-    DEMO.set(Some(Instant::now()));
-    sync(true);
 }
 
 /// Create (one per monitor) or destroy the overlays. Called by the one path
@@ -968,10 +960,7 @@ pub fn refresh() {
     if !poll(now) {
         return;
     }
-    let p = match DEMO.get() {
-        Some(t) => app::Playback { key: Some("demo".into()), playing: true, position: t.elapsed(), palette: None },
-        None => app::playback(),
-    };
+    let p = app::playback();
     let (running, relayout) = RUN.with_borrow_mut(|r| {
         let Some(run) = r else { return (false, false) };
         run.cfg = Config::load();

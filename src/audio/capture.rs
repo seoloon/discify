@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! WASAPI process loopback (Windows 10 2004+): captures what the playing app
 //! and its child processes render, event-driven, float32. Never panics: no
 //! pid or any failure decays the bands to flat.

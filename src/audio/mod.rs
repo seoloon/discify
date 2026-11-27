@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Real waveform: WASAPI process loopback of the playing app (capture.rs),
 //! turned into 48 bands + RMS (analysis.rs) and beats for Funky Mode (onset.rs).
 pub mod analysis;

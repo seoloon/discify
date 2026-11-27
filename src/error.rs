@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("io error: {0}")]

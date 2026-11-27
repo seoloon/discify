@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! The widget presets, their native window sizes (legacy `layouts.ts`) and
 //! the hardware presets' geometry (docs/design/presets-materiels.md).
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Beat tracking on the captured audio, for Funky Mode: bass onsets, loudness
 //! and tempo. Pure; the capture thread feeds it ~60 frames a second.
 use std::f32::consts::PI;

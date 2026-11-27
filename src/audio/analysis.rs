@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Spectrum of the captured audio: 48 log-spaced bands, 0..1.
 use std::f32::consts::PI;
 

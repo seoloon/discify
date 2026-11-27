@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //! Renders the Funky overlay at 1600x900 over the references' dark backdrop
 //! to `<out>/mine-funky-<state>.png`, for side-by-side checks against
 //! docs/design/reference/funky/*.png, and times repeated full repaints:

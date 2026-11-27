@@ -1,13 +1,15 @@
 .DS_Store
-node_modules
-/dist
 /.idea
 .env
 .env.*
 !.env.example
-vite.config.js.timestamp-*
-vite.config.ts.timestamp-*
 .superpowers/
 
 /target
 target/
+
+# Left-overs of the former Tauri build
+node_modules/
+/dist
+/legacy/
+/src-tauri/
