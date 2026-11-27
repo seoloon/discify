@@ -240,7 +240,7 @@ struct Hit {
 }
 
 /// What `drive` remembers between frames. Every luminance or hue jump (ring,
-/// halo and LED impacts, strobe flashes, « Aléatoire » colour changes) starts
+/// halo and LED impacts, strobe flashes, "Random" colour changes) starts
 /// as an impact here, impacts start at least 1/3 s apart, and between them
 /// everything only falls back to rest or glides with the loudness: at most 3
 /// jumps per second, whatever the audio, tempo, phase or sliders do.
@@ -254,7 +254,7 @@ pub struct Impacts {
     beat: Option<i64>,
     /// Impacts since the last accent (with capture).
     since_accent: u32,
-    /// « Aléatoire » colour step: one per impact.
+    /// "Random" colour step: one per impact.
     colour: i64,
     /// Glided loudness.
     loud: f32,
@@ -282,7 +282,7 @@ pub struct Drive {
     pub motion: Option<f64>,
     /// Beat of the bar for the tempo dots (1..=4), 0 = none.
     pub beat: u8,
-    /// Colour step: « Aléatoire » re-rolls when it changes, i.e. on impacts
+    /// Colour step: "Random" re-rolls when it changes, i.e. on impacts
     /// only (at most 3/s); frozen while still.
     pub beats: i64,
     /// Tempo shown by the indicator (BPM x speed).
@@ -1066,7 +1066,7 @@ impl Run {
     fn render(&mut self, d: &Drive, master: f32) {
         if d.beats != self.last_beat {
             self.last_beat = d.beats;
-            // Legacy « Aléatoire »: a new pair of hues on every impact.
+            // Legacy "Random": a new pair of hues on every impact.
             let (a, b) = (self.next_random() % 360, self.next_random() % 360);
             self.random = [hue_color(a as f32), hue_color(b as f32)];
         }
@@ -1507,7 +1507,7 @@ mod tests {
                 let d = drive(i as f64 * 0.05, i as f64 * 0.1, 144.0, Tuning { speed: 2.5, ..DEFAULT }, true, true, true, heard, &mut st);
                 assert!(d.lit && d.motion.is_none() && d.beat == 0, "{d:?}");
                 assert!(d.pulse.ring > 0.599 && d.pulse.ring < 0.901 && d.pulse.bright == 1.0 && d.led_bright == 1.0);
-                assert_eq!(d.beats, 0, "« Aléatoire » colours frozen while still");
+                assert_eq!(d.beats, 0, "'Random' colours frozen while still");
             }
         }
     }

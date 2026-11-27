@@ -10,14 +10,14 @@ use crate::{tray, widget_window};
 pub fn init() {
     let manager = match GlobalHotKeyManager::new() {
         Ok(m) => m,
-        Err(e) => return eprintln!("Impossible d'initialiser les raccourcis globaux : {e}"),
+        Err(e) => return eprintln!("hotkeys: cannot initialise: {e}"),
     };
     let mods = Some(Modifiers::CONTROL | Modifiers::ALT);
     let widget = HotKey::new(mods, Code::KeyD);
     let funky = HotKey::new(mods, Code::KeyF);
     for (hotkey, name) in [(widget, "Ctrl+Alt+D"), (funky, "Ctrl+Alt+F")] {
         if let Err(e) = manager.register(hotkey) {
-            eprintln!("Impossible d'enregistrer le raccourci global {name} : {e}");
+            eprintln!("hotkeys: cannot register {name}: {e}");
         }
     }
     let (widget, funky) = (widget.id(), funky.id());

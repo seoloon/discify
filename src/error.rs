@@ -9,6 +9,8 @@ pub enum Error {
     Settings(String),
     #[error("windows error: {0}")]
     Windows(#[from] windows::core::Error),
+    #[error("{0}")]
+    Update(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

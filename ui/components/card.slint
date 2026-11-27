@@ -3,7 +3,7 @@ import { Theme, Look, Now } from "../theme.slint";
 
 // A preset's surface: background, optional blurred-cover backdrop (legacy
 // BlurBackdrop.svelte: blur 24px, brightness 0.55, scale 1.2, baked in Rust),
-// content, and the shared empty state ("Aucune lecture en cours").
+// content, and the shared empty state ("Nothing playing").
 // Hardware presets turn the backdrop off and add a 1 px outline.
 export component Card inherits Rectangle {
     in property <brush> fill: Theme.bg;
@@ -36,7 +36,7 @@ export component Card inherits Rectangle {
     if !Now.has-track: Text {
         horizontal-alignment: center;
         vertical-alignment: center;
-        text: "Aucune lecture en cours";
+        text: "Nothing playing";
         font-size: 13px;
         color: root.empty-color;
     }

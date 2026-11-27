@@ -80,13 +80,13 @@ component AppRow {
 }
 
 export component SourcesSection {
-    // Legacy « Rechargé ✓ » feedback, 1.5 s.
+    // Legacy "Reloaded" feedback, 1.5 s.
     property <bool> reloaded;
     VerticalLayout {
         spacing: 14px;
         SectionHeader {
             title: "Sources";
-            subtitle: "Discify lit la session média de Windows : aucun compte à connecter.";
+            subtitle: "Discify reads the Windows media session: no account to connect.";
         }
 
         Group {
@@ -102,12 +102,12 @@ export component SourcesSection {
         Group {
             SettingRow {
                 pad-y: 10px;
-                title: "Si plusieurs jouent";
-                description: "Quelle source le widget affiche.";
+                title: "If several are playing";
+                description: "Which source the widget shows.";
                 Segmented {
                     compact: true;
                     pad: 12px;
-                    options: [{ value: "latest_started", label: "Dernière lancée" }, { value: "list_order", label: "Ordre de la liste" }];
+                    options: [{ value: "latest_started", label: "Last started" }, { value: "list_order", label: "List order" }];
                     selected: Prefs.priority;
                     choose(v) => {
                         Prefs.choose("priority", v);
@@ -118,11 +118,11 @@ export component SourcesSection {
 
         Group {
             SettingRow {
-                title: "Dépannage";
-                description: "Le widget ne se met plus à jour ?";
+                title: "Troubleshooting";
+                description: "Widget no longer updating?";
                 ActionButton {
                     primary: true;
-                    text: root.reloaded ? "Rechargé ✓" : "Recharger le widget";
+                    text: root.reloaded ? "Reloaded ✓" : "Reload widget";
                     clicked => {
                         Prefs.action("reload");
                         root.reloaded = true;

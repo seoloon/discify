@@ -2,7 +2,7 @@
 //! Renders a settings section with the design demo data and compares it to
 //! docs/design/reference/settings/<section>.png (mean absolute difference per
 //! channel, 0-255, over opaque reference pixels):
-//! `SLINT_SCALE_FACTOR=2 cargo run --example settings_shot -- <out> <apparence|funky|comportement|sources> [bottom|hardware]`
+//! `SLINT_SCALE_FACTOR=2 cargo run --example settings_shot -- <out> <apparence|funky|comportement|sources|system> [bottom|hardware]`
 //! `bottom` scrolls to the end and compares the content column with the
 //! matching rows of `<section>-complet.png`.
 use discify::ui::{Prefs, SettingsWindow, SourceRow};
@@ -58,6 +58,8 @@ fn demo(ui: &SettingsWindow) {
     p.set_hide_on_pause(true);
     p.set_delay(30.0);
     p.set_autostart(true);
+    p.set_version(discify::update::VERSION.into());
+    p.set_update_status(discify::update::status_text(&discify::update::Status::Idle).into());
     let row = |name: &str, status: &str, playing| SourceRow {
         name: name.into(),
         letter: name[..1].into(),
@@ -66,10 +68,10 @@ fn demo(ui: &SettingsWindow) {
         playing,
     };
     p.set_sources(ModelRc::new(VecModel::from(vec![
-        row("Spotify", "En lecture", true),
-        row("Deezer", "Inactif", false),
-        row("Apple Music", "Non détecté", false),
-        row("YouTube Music", "Inactif", false),
+        row("Spotify", "Playing", true),
+        row("Deezer", "Idle", false),
+        row("Apple Music", "Not detected", false),
+        row("YouTube Music", "Idle", false),
     ])));
     p.set_has_track(true);
     p.set_now_title("Neon Tide".into());
@@ -83,7 +85,7 @@ fn main() {
     let out = arg(1).expect("out dir");
     let section = arg(2).expect("section");
     let bottom = arg(3).as_deref() == Some("bottom");
-    let index = ["apparence", "funky", "comportement", "sources"].iter().position(|s| *s == section).expect("section");
+    let index = ["apparence", "funky", "comportement", "sources", "system"].iter().position(|s| *s == section).expect("section");
     let ui = SettingsWindow::new().unwrap();
     demo(&ui);
     // `hardware`: a hardware preset is selected, so the FINITION row shows.
@@ -108,7 +110,11 @@ fn main() {
         let mine = image::RgbaImage::from_raw(snap.width(), snap.height(), snap.as_bytes().to_vec()).unwrap();
         mine.save(&path).unwrap();
         let reference = if bottom { format!("{REF}/{section}-complet.png") } else { format!("{REF}/{section}.png") };
-        let reference = image::open(&reference).unwrap().to_rgba8();
+        // No reference for sections added after the design (System).
+        let Ok(reference) = image::open(&reference).map(|r| r.to_rgba8()) else {
+            println!("{path}: no reference");
+            return slint::quit_event_loop().unwrap();
+        };
         // `bottom`: compare the content column (x >= 400) with the end of the full section.
         let (x0, dy) = if bottom { (400, reference.height() as i64 - mine.height() as i64) } else { (0, 0) };
         let (mut sum, mut n) = (0u64, 0u64);

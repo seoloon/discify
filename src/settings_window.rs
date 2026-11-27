@@ -17,7 +17,7 @@ use crate::error::Result;
 use crate::media::{Source, SourceStatus};
 use crate::settings::{self, Settings};
 use crate::ui::{Prefs, SettingsWindow, SourceRow, Tokens};
-use crate::{app, autostart, tray, widget_window, win32};
+use crate::{app, autostart, tray, update, widget_window, win32};
 
 const SAVE_EVERY: Duration = Duration::from_millis(150);
 
@@ -144,6 +144,7 @@ fn on_toggle(id: &str, v: bool) {
         "resizable" => widget_window::set_resizable(v),
         "hide-on-pause" => save_with(|s| s.window.hide_on_pause = v),
         "autostart" => set_autostart(v),
+        "auto-update" => save_with(|s| s.window.auto_check_updates = v),
         _ => {
             eprintln!("settings: unknown toggle {id}");
             false
@@ -161,7 +162,7 @@ fn on_toggle(id: &str, v: bool) {
 /// Registry first, then the setting; the registry is put back if saving fails.
 fn set_autostart(enabled: bool) -> bool {
     if let Err(e) = autostart::set(enabled) {
-        eprintln!("Impossible de mettre à jour le lancement au démarrage : {e}");
+        eprintln!("autostart: cannot update: {e}");
         return false;
     }
     let saved = save_with(|s| s.window.launch_with_session = enabled);
@@ -229,11 +230,13 @@ fn on_action(id: &str) {
             widget_window::reset_scale();
         }
         "reload" => reload(),
+        "check-update" => update::check(),
+        "restart" => update::restart(),
         _ => eprintln!("settings: unknown action {id}"),
     }
 }
 
-/// « Recharger le widget »: fresh widget window and media thread, same process.
+/// "Reload widget": fresh widget window and media thread, same process.
 /// If the window cannot be rebuilt the old one stays; the media thread restarts anyway.
 fn reload() {
     match widget_window::rebuild() {
@@ -245,10 +248,10 @@ fn reload() {
 
 fn status_text(s: SourceStatus) -> &'static str {
     match s {
-        SourceStatus::Playing => "En lecture",
-        SourceStatus::Idle => "Inactif",
-        SourceStatus::NotDetected => "Non détecté",
-        SourceStatus::Ignored => "Ignorée",
+        SourceStatus::Playing => "Playing",
+        SourceStatus::Idle => "Idle",
+        SourceStatus::NotDetected => "Not detected",
+        SourceStatus::Ignored => "Ignored",
     }
 }
 
@@ -293,6 +296,11 @@ fn fill(open: &Open) {
     p.set_hide_on_pause(w.hide_on_pause);
     p.set_delay(w.hide_on_pause_delay_seconds as f32);
     p.set_autostart(w.launch_with_session);
+    p.set_auto_update(w.auto_check_updates);
+    p.set_version(update::VERSION.into());
+    let status = update::status();
+    p.set_update_status(update::status_text(&status).into());
+    p.set_update_ready(matches!(status, update::Status::Ready(_)));
 
     let now = app::now_playing();
     let enabled = s.sources.enabled.as_array();
@@ -300,7 +308,7 @@ fn fill(open: &Open) {
         .iter()
         .map(|&src| {
             let i = src.index();
-            // Before the first snapshot statuses are unknown; a disabled app is always Ignorée.
+            // Before the first snapshot statuses are unknown; a disabled app is always Ignored.
             let status = if enabled[i] { now.sources[i] } else { SourceStatus::Ignored };
             SourceRow {
                 name: src.name().into(),

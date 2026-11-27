@@ -9,7 +9,7 @@ export component FunkySection {
         spacing: 14px;
         SectionHeader {
             title: "Funky Mode";
-            subtitle: "Les bords de vos écrans s'illuminent et pulsent en rythme.";
+            subtitle: "The edges of your screens light up and pulse to the beat.";
         }
 
         Group {
@@ -17,10 +17,10 @@ export component FunkySection {
             SettingRow {
                 hero: true;
                 pad-y: 16px;
-                title: "Activer le Funky Mode";
-                description: "Transforme votre setup en boîte de nuit.";
+                title: "Enable Funky Mode";
+                description: "Turns your setup into a nightclub.";
                 Toggle {
-                    label: "Activer le Funky Mode";
+                    label: "Enable Funky Mode";
                     checked: Prefs.funky;
                     toggled(v) => {
                         Prefs.toggle("funky", v);
@@ -32,16 +32,16 @@ export component FunkySection {
         if Prefs.funky: VerticalLayout {
             spacing: 14px;
             GroupLabel {
-                text: "SOURCE DES COULEURS";
+                text: "COLOR SOURCE";
                 height: self.preferred-height + 6px;
                 vertical-alignment: bottom;
             }
 
             Segmented {
                 options: [
-                    { value: "cover", label: "Pochette" },
-                    { value: "random", label: "Aléatoire" },
-                    { value: "solid", label: "Unie" },
+                    { value: "cover", label: "Cover" },
+                    { value: "random", label: "Random" },
+                    { value: "solid", label: "Solid" },
                 ];
                 selected: Prefs.funky-source;
                 choose(v) => {
@@ -52,10 +52,10 @@ export component FunkySection {
             if Prefs.funky-source == "solid": Group {
                 SettingRow {
                     pad-y: 10px;
-                    title: "Couleur";
-                    description: "Teinte unique des bords.";
+                    title: "Color";
+                    description: "A single color for the edges.";
                     Swatches {
-                        label-prefix: "Couleur";
+                        label-prefix: "Color";
                         selected: Prefs.funky-color;
                         custom: Prefs.funky-color-value;
                         has-custom: Prefs.funky-color-custom;
@@ -68,7 +68,7 @@ export component FunkySection {
 
             Group {
                 SliderRow {
-                    label: "Intensité";
+                    label: "Intensity";
                     minimum: 40;
                     maximum: 200;
                     step: 5;
@@ -84,7 +84,7 @@ export component FunkySection {
 
                 SliderRow {
                     divider: true;
-                    label: "Vitesse";
+                    label: "Speed";
                     minimum: 50;
                     maximum: 250;
                     step: 5;
@@ -101,10 +101,10 @@ export component FunkySection {
 
             Group {
                 SettingRow {
-                    title: "Accent sur le 4e temps";
-                    description: "Le 4e temps de la mesure frappe plus fort.";
+                    title: "Accent on the 4th beat";
+                    description: "The 4th beat of the bar hits harder.";
                     Toggle {
-                        label: "Accent sur le 4e temps";
+                        label: "Accent on the 4th beat";
                         checked: Prefs.beat;
                         toggled(v) => {
                             Prefs.toggle("beat", v);
@@ -114,7 +114,7 @@ export component FunkySection {
 
                 if Prefs.beat: SliderRow {
                     sub: true;
-                    label: "Force";
+                    label: "Strength";
                     minimum: 100;
                     maximum: 300;
                     step: 10;
@@ -130,10 +130,10 @@ export component FunkySection {
 
                 SettingRow {
                     divider: true;
-                    title: "Stroboscope";
-                    description: "Flash brut, sans fondu, à la place du pulse.";
+                    title: "Strobe";
+                    description: "Hard flashes, no fade, instead of the pulse.";
                     Toggle {
-                        label: "Stroboscope";
+                        label: "Strobe";
                         checked: Prefs.strobe;
                         toggled(v) => {
                             Prefs.toggle("strobe", v);
@@ -147,16 +147,16 @@ export component FunkySection {
                     padding-bottom: 12px;
                     Notice {
                         warn: true;
-                        text: "Flashs rapides : déconseillé en cas de photosensibilité.";
+                        text: "Rapid flashes: not advised if you are photosensitive.";
                     }
                 }
 
                 SettingRow {
                     divider: true;
-                    title: "Lasers & projecteurs";
-                    description: "Faisceaux tournants et spots mouvants par-dessus.";
+                    title: "Lasers & spotlights";
+                    description: "Rotating beams and moving spots on top.";
                     Toggle {
-                        label: "Lasers et projecteurs";
+                        label: "Lasers and spotlights";
                         checked: Prefs.lasers;
                         toggled(v) => {
                             Prefs.toggle("lasers", v);
@@ -174,11 +174,11 @@ export component FunkySection {
             Group {
                 SettingRow {
                     pad-y: 10px;
-                    title: "Bords";
-                    description: "Néon lumineux ou chasse de LED.";
+                    title: "Edges";
+                    description: "Glowing neon or an LED chase.";
                     Segmented {
                         compact: true;
-                        options: [{ value: "neon", label: "Néon" }, { value: "led", label: "LED" }];
+                        options: [{ value: "neon", label: "Neon" }, { value: "led", label: "LED" }];
                         selected: Prefs.funky-style;
                         choose(v) => {
                             Prefs.choose("funky-style", v);
@@ -188,10 +188,10 @@ export component FunkySection {
 
                 SettingRow {
                     divider: true;
-                    title: "Indicateur de tempo";
-                    description: "Affiche le tempo et les temps en haut de l'écran.";
+                    title: "Tempo indicator";
+                    description: "Shows the tempo and beats at the top of the screen.";
                     Toggle {
-                        label: "Indicateur de tempo";
+                        label: "Tempo indicator";
                         checked: Prefs.tempo;
                         toggled(v) => {
                             Prefs.toggle("tempo", v);

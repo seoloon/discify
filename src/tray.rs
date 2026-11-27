@@ -25,20 +25,20 @@ thread_local! {
 /// window proc and are re-posted onto the Slint event loop (no polling).
 pub fn init() -> Result<(), Box<dyn std::error::Error>> {
     let s = settings::load();
-    let lock = CheckMenuItem::with_id("toggle_lock", "Verrouiller le widget", true, s.window.locked, None);
+    let lock = CheckMenuItem::with_id("toggle_lock", "Lock widget", true, s.window.locked, None);
     let click_through =
         CheckMenuItem::with_id("toggle_click_through", "Click-through", true, s.window.click_through, None);
     let funky = CheckMenuItem::with_id("toggle_funky", "🪩 Funky Mode", true, s.appearance.funky_mode, None);
     let menu = Menu::with_items(&[
-        &MenuItem::with_id("show_widget", "Afficher le widget", true, None),
-        &MenuItem::with_id("hide_widget", "Masquer le widget", true, None),
-        &MenuItem::with_id("open_settings", "Ouvrir les paramètres", true, None),
+        &MenuItem::with_id("show_widget", "Show widget", true, None),
+        &MenuItem::with_id("hide_widget", "Hide widget", true, None),
+        &MenuItem::with_id("open_settings", "Open settings", true, None),
         &PredefinedMenuItem::separator(),
         &lock,
         &click_through,
         &funky,
         &PredefinedMenuItem::separator(),
-        &MenuItem::with_id("quit", "Quitter", true, None),
+        &MenuItem::with_id("quit", "Quit", true, None),
     ])?;
 
     let tray = TrayIconBuilder::new()
@@ -96,6 +96,14 @@ fn taskbar_is_light() -> bool {
     found.is_ok() && value == 1
 }
 
+/// Save the widget position, remove the tray icon and end the event loop.
+pub fn quit() {
+    widget_window::save_position();
+    // Drop the icon now so no ghost icon stays in the tray.
+    TRAY.with_borrow_mut(Option::take);
+    let _ = slint::quit_event_loop();
+}
+
 /// Apply a check item's new state; put the checkbox back if `apply` fails
 /// (legacy lib.rs does the same for lock, click-through and Funky).
 fn toggle_check(item: impl Fn(&Tray) -> &CheckMenuItem, apply: impl FnOnce(bool) -> bool) {
@@ -117,12 +125,7 @@ fn on_menu(id: &str) {
         "toggle_lock" => toggle_check(|t| &t.lock, widget_window::set_locked),
         "toggle_click_through" => toggle_check(|t| &t.click_through, widget_window::set_click_through),
         "toggle_funky" => toggle_check(|t| &t.funky, set_funky_mode),
-        "quit" => {
-            widget_window::save_position();
-            // Drop the icon now so no ghost icon stays in the tray.
-            TRAY.with_borrow_mut(Option::take);
-            let _ = slint::quit_event_loop();
-        }
+        "quit" => quit(),
         _ => {}
     }
     settings_window::refresh();

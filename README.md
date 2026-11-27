@@ -5,111 +5,112 @@
   <img src="assets/brand/lockup-on-light.svg" alt="Discify" width="320">
 </picture>
 
-### Votre musique, posée sur le bureau.
+### Your music, right on your desktop.
 
-Un lecteur flottant pour Windows qui affiche ce que vous écoutez,<br>
-avec le style que vous voulez.
+A floating player for Windows that shows what you are listening to,<br>
+in whatever style you like.
 
-**Aucun compte à connecter. Aucune clé à créer. Vous lancez, il joue.**
+**No account to connect. No key to create. Launch it and it plays along.**
 
 <br>
 
-<img src="docs/images/compact.png" alt="Preset Compact" width="360">
+<img src="docs/images/compact.png" alt="Compact preset" width="360">
 
 </div>
 
 ---
 
-## Il marche avec votre lecteur
+## Works with your player
 
-**Spotify · Deezer · Apple Music · YouTube Music** (applications de bureau).
+**Spotify · Deezer · Apple Music · YouTube Music** (desktop apps).
 
-Discify écoute ce que Windows sait déjà : le titre, l'artiste, la pochette, la
-progression. Si plusieurs lecteurs jouent en même temps, vous choisissez lequel
-gagne.
+Discify reads what Windows already knows: title, artist, cover and progress. If
+several players are running at once, you choose which one wins.
 
-## Dix styles, un seul coup de cœur
+## Ten styles, one favourite
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/gallery.png" alt="Preset Gallery" width="240"><br><b>Gallery</b><br>La pochette en grand.</td>
-    <td align="center"><img src="docs/images/boxy.png" alt="Preset Boxy" width="340"><br><b>Boxy</b><br>Des blocs nets, aux couleurs de l'album.<br><br><img src="docs/images/macos.png" alt="Preset macOS" width="340"><br><b>macOS</b><br>Sobre et lumineux.</td>
+    <td align="center"><img src="docs/images/gallery.png" alt="Gallery preset" width="240"><br><b>Gallery</b><br>The cover, big.</td>
+    <td align="center"><img src="docs/images/boxy.png" alt="Boxy preset" width="340"><br><b>Boxy</b><br>Crisp blocks in the colors of the album.<br><br><img src="docs/images/macos.png" alt="macOS preset" width="340"><br><b>macOS</b><br>Clean and bright.</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/discord.png" alt="Preset Statut" width="360"><br><b>Statut</b><br>Votre écoute, comme un statut.</td>
-    <td align="center"><img src="docs/images/shell.png" alt="Preset Shell" width="360"><br><b>Shell</b><br>Pour les amoureux du terminal.</td>
+    <td align="center"><img src="docs/images/discord.png" alt="Status preset" width="360"><br><b>Status</b><br>Your listening, as a status card.</td>
+    <td align="center"><img src="docs/images/shell.png" alt="Shell preset" width="360"><br><b>Shell</b><br>For terminal lovers.</td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/images/minimal.png" alt="Preset Minimal" width="300"><br><b>Minimal</b><br>L'essentiel, rien d'autre.</td>
+    <td align="center" colspan="2"><img src="docs/images/minimal.png" alt="Minimal preset" width="300"><br><b>Minimal</b><br>The essentials, nothing else.</td>
   </tr>
 </table>
 
-### La collection matérielle
+### The hardware collection
 
-Trois objets à poser sur l'écran, en finition **aluminium** ou **graphite**.
+Three objects for your screen, in **aluminium** or **graphite**.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/images/turntable.png" alt="Preset Platine" width="380"><br><b>Platine</b><br>Le disque tourne, le bras avance avec le morceau.</td>
-    <td align="center"><img src="docs/images/cassette.png" alt="Preset Cassette" width="380"><br><b>Cassette</b><br>Les bobines défilent, les aiguilles suivent le son.</td>
+    <td align="center"><img src="docs/images/turntable.png" alt="Turntable preset" width="380"><br><b>Turntable</b><br>The record spins and the arm follows the track.</td>
+    <td align="center"><img src="docs/images/cassette.png" alt="Cassette preset" width="380"><br><b>Cassette</b><br>The reels turn and the needles follow the sound.</td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><img src="docs/images/ticket.png" alt="Preset Billet" width="420"><br><b>Billet</b><br>Chaque morceau est une place de concert.</td>
+    <td align="center" colspan="2"><img src="docs/images/ticket.png" alt="Ticket preset" width="420"><br><b>Ticket</b><br>Every track is a concert ticket.</td>
   </tr>
 </table>
 
 ## Funky Mode
 
 <div align="center">
-<img src="docs/images/funky.png" alt="Funky Mode avec lasers et projecteurs" width="720">
+<img src="docs/images/funky.png" alt="Funky Mode with lasers and spotlights" width="720">
 </div>
 
-Les bords de vos écrans s'illuminent et **réagissent au son réel** de votre
-lecteur. Néon ou LED, couleurs de la pochette, lasers, projecteurs, stroboscope,
-indicateur de tempo : dosez la fête comme vous l'entendez.
+The edges of your screens light up and **react to the actual sound** of your
+player. Neon or LED, cover colors, lasers, spotlights, strobe, tempo indicator:
+turn the party up as far as you like.
 
-> ⚠️ Le Funky Mode produit des effets lumineux et des flashs. Il est déconseillé
-> en cas de photosensibilité.
+> ⚠️ Funky Mode produces light effects and flashes. It is not advised if you are
+> photosensitive.
 
-## À votre image, en direct
+## Make it yours, live
 
 <div align="center">
-<img src="docs/images/reglages.png" alt="Fenêtre de réglages" width="640">
+<img src="docs/images/settings.png" alt="Settings window" width="640">
 </div>
 
-- **Couleurs dynamiques** tirées de la pochette, calculées sur votre PC.
-- Pochette carrée, canvas ou **vinyle qui tourne** ; lueur et fond flouté.
-- Thème sombre ou clair, couleur d'accent, opacité, taille.
-- Forme d'onde animée par **le son réel** de votre lecteur.
+- **Dynamic colors** taken from the cover, computed on your PC.
+- Square, canvas or **spinning vinyl** cover; glow and blurred background.
+- Dark or light theme, accent color, opacity, size.
+- A waveform driven by **the actual sound** of your player.
 
-## Discret quand il faut
+## Out of the way when you need it
 
-- Toujours au-dessus, déplaçable où vous voulez, **verrouillable**.
-- **Click-through** : vos clics passent au travers.
-- Se masque tout seul en pause, revient avec la musique.
-- Démarre avec Windows si vous le souhaitez.
-- Léger : une petite dizaine de mégaoctets de mémoire.
+- Always on top, movable anywhere, **lockable**.
+- **Click-through**: your clicks go right through it.
+- Hides itself when paused and comes back with the music.
+- Starts with Windows if you want it to.
+- **Updates itself** quietly from GitHub Releases; you choose when to restart.
+- Light: around ten megabytes of memory.
 
-| Raccourci | Effet |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl` + `Alt` + `D` | Afficher / masquer le widget |
-| `Ctrl` + `Alt` + `F` | Activer / couper le Funky Mode |
+| `Ctrl` + `Alt` + `D` | Show / hide the widget |
+| `Ctrl` + `Alt` + `F` | Turn Funky Mode on / off |
 
-Tout le reste se trouve dans l'icône de la zone de notification.
+Everything else lives in the notification area icon.
 
-## Vos données restent chez vous
+## Your data stays with you
 
-Pas de compte, pas de serveur, pas de télémétrie. Le son est analysé en mémoire
-pour les animations : il n'est ni enregistré, ni envoyé.
+No account, no server of ours, no telemetry. Sound is analysed in memory for the
+animations: it is never recorded or sent. The only network access is the update
+check against GitHub; you can turn the automatic one off in **Settings > System**.
 
-## Licence
+## License
 
-Discify est un logiciel libre distribué sous licence
-[GNU GPL v3](LICENSE.md) (`GPL-3.0-only`). Les polices incluses restent sous
-leur propre licence [SIL OFL](assets/fonts).
+Discify is free software released under the [GNU GPL v3](LICENSE.md)
+(`GPL-3.0-only`). The bundled fonts remain under their own
+[SIL OFL](assets/fonts) license.
 
-Les curieux trouveront tous les détails dans la
-[documentation technique](docs/TECHNICAL.md).
+Curious? All the details are in the
+[technical documentation](docs/TECHNICAL.md).
 
 <div align="center">
 <sub>Made with ❤️ and AI, fully brainstormed by a human</sub>
@@ -117,15 +118,21 @@ Les curieux trouveront tous les détails dans la
 
 ---
 
-## Démarrer sur votre PC
+## Install
 
-Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11,
-[Rust](https://rustup.rs/) et les *Build Tools* Visual Studio (charge de travail
-« Développement Desktop en C++ »).
+Download `Discify-setup.exe` from the
+[latest release](https://github.com/Seoloon/discify/releases/latest) and run it.
+It installs for your user only, with no administrator rights.
+
+## Build it yourself
+
+You need Windows 10 (version 2004 or later) or Windows 11,
+[Rust](https://rustup.rs/) and the Visual Studio *Build Tools* ("Desktop
+development with C++" workload).
 
 ```powershell
 git clone https://github.com/Seoloon/discify.git
 cd discify
-cargo run --release      # compiler et lancer
-cargo build --release    # produire target\release\discify.exe
+cargo run --release      # build and run
+cargo build --release    # produce target\release\discify.exe
 ```

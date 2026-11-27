@@ -7,6 +7,7 @@ import { ApparenceSection } from "settings/apparence.slint";
 import { FunkySection } from "settings/funky.slint";
 import { ComportementSection } from "settings/comportement.slint";
 import { SourcesSection } from "settings/sources.slint";
+import { SystemSection } from "settings/system.slint";
 
 export { Prefs }
 
@@ -93,9 +94,9 @@ component NavItem {
 }
 
 export component SettingsWindow inherits Window {
-    // 0 Apparence, 1 Funky Mode, 2 Comportement, 3 Sources
+    // 0 Appearance, 1 Funky Mode, 2 Behavior, 3 Sources, 4 System
     in-out property <int> section;
-    title: "Discify — Réglages";
+    title: "Discify — Settings";
     icon: @image-url("../assets/brand/png/app-icon-64.png");
     width: 720px;
     height: 560px;
@@ -111,6 +112,8 @@ export component SettingsWindow inherits Window {
             nav2.focus();
         } else if i == 3 {
             nav3.focus();
+        } else if i == 4 {
+            nav4.focus();
         }
     }
 
@@ -143,7 +146,7 @@ export component SettingsWindow inherits Window {
                     width: 24px;
                     height: 24px;
                     source: @image-url("../assets/brand/mark-small-on-dark.svg");
-                    accessible-label: "Logo Discify";
+                    accessible-label: "Discify logo";
                 }
 
                 Text {
@@ -162,7 +165,7 @@ export component SettingsWindow inherits Window {
                 step(d) => {
                     root.focus-nav(0 + d);
                 }
-                label: "Apparence";
+                label: "Appearance";
                 icon: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z M6.5 11a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M14 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z";
                 active: root.section == 0;
                 clicked => {
@@ -186,7 +189,7 @@ export component SettingsWindow inherits Window {
                 step(d) => {
                     root.focus-nav(2 + d);
                 }
-                label: "Comportement";
+                label: "Behavior";
                 icon: "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-13a2.5 2.5 0 0 1-2.5-2.5v-9a2.5 2.5 0 0 1 2.5-2.5z M3 9.5h18 M6.5 7.2h.01 M9 7.2h.01";
                 active: root.section == 2;
                 clicked => {
@@ -203,6 +206,18 @@ export component SettingsWindow inherits Window {
                 active: root.section == 3;
                 clicked => {
                     root.section = 3;
+                }
+            }
+
+            nav4 := NavItem {
+                step(d) => {
+                    root.focus-nav(4 + d);
+                }
+                label: "System";
+                icon: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0z M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0z";
+                active: root.section == 4;
+                clicked => {
+                    root.section = 4;
                 }
             }
 
@@ -224,7 +239,7 @@ export component SettingsWindow inherits Window {
                         clip: true;
                         background: Tokens.set-thumb-surface;
                         accessible-role: image;
-                        accessible-label: "Pochette en cours";
+                        accessible-label: "Current cover";
                         if Prefs.has-track && Prefs.has-cover: Image {
                             width: parent.width;
                             height: parent.height;
@@ -238,7 +253,7 @@ export component SettingsWindow inherits Window {
                         alignment: center;
                         spacing: 1px;
                         Text {
-                            text: Prefs.has-track ? Prefs.now-title : "Aucune lecture en cours";
+                            text: Prefs.has-track ? Prefs.now-title : "Nothing playing";
                             font-size: 12px;
                             font-weight: 600;
                             color: Tokens.set-fg;
@@ -273,6 +288,7 @@ export component SettingsWindow inherits Window {
             if root.section == 1: FunkySection { }
             if root.section == 2: ComportementSection { }
             if root.section == 3: SourcesSection { }
+            if root.section == 4: SystemSection { }
         }
     }
 }

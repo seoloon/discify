@@ -1,55 +1,77 @@
-# Tests manuels
+# Manual tests
 
-`cargo test` couvre la logique pure (réglages, choix de source, analyse audio,
-géométrie, Funky Mode). Ce qui suit dépend d'un vrai lecteur, d'écrans et de
-Windows : à vérifier à la main avant une publication.
+`cargo test` covers the pure logic (settings, source selection, audio analysis,
+geometry, Funky Mode, update checks). What follows depends on a real player,
+monitors and Windows: check it by hand before a release.
 
-## Lecture
+## Playback
 
-- [ ] Rien ne joue : « Aucune lecture en cours ».
-- [ ] Spotify, Deezer, Apple Music, YouTube Music : titre, artiste, pochette,
-      progression fluide.
-- [ ] Pause, reprise, avance dans le morceau, changement de morceau.
-- [ ] Fermer puis rouvrir le lecteur en cours de lecture : pas de plantage, la
-      forme d'onde retombe puis repart.
-- [ ] Un lecteur non autorisé (navigateur, VLC) est ignoré.
-- [ ] Deux lecteurs : « Dernière lancée » puis « Ordre de la liste », sans
-      pochette ni forme d'onde restées de l'autre.
-- [ ] Désactiver une source dans l'onglet Sources prend effet immédiatement.
+- [ ] Nothing playing: "Nothing playing".
+- [ ] Spotify, Deezer, Apple Music, YouTube Music: title, artist, cover, smooth
+      progress.
+- [ ] Pause, resume, seek, track change.
+- [ ] Close and reopen the player while playing: no crash, the waveform falls flat
+      and comes back.
+- [ ] A player that is not allowed (browser, VLC) is ignored.
+- [ ] Two players: "Last started" then "List order", with no cover or waveform left
+      over from the other one.
+- [ ] Disabling a source in the Sources tab takes effect at once.
 
-## Apparence
+## Appearance
 
-- [ ] Les 10 presets, en sombre, clair et couleurs dynamiques.
-- [ ] Platine, Cassette, Billet en aluminium et graphite ; disque, bras,
-      bobines, aiguilles, tampon « ENTRACTE », souche au changement de morceau.
-- [ ] Pochette carrée, canvas, vinyle, aucune ; lueur ; fond flouté.
-- [ ] Pochette absente ou minuscule : la couleur d'accent prend le relais.
-- [ ] Animations Windows coupées : les presets matériels ne bougent plus.
-- [ ] La forme d'onde suit le son du lecteur, pas celui des autres applications.
+- [ ] All 10 presets in dark, light and dynamic colors.
+- [ ] Turntable, Cassette, Ticket in aluminium and graphite; record, arm, reels,
+      needles, "PAUSED" stamp, stub on track change.
+- [ ] Square, canvas, vinyl, no cover; glow; blurred background.
+- [ ] Missing or tiny cover: the accent color takes over.
+- [ ] Windows animations off: hardware presets stay still.
+- [ ] The waveform follows the player's sound, not other applications.
 
-## Fenêtre
+## Window
 
-- [ ] Déplacement, verrouillage, click-through.
-- [ ] Redimensionnement par les coins, « Taille d'origine ».
-- [ ] Masquage en pause avec son délai, réapparition à la reprise.
-- [ ] Quitter puis relancer : mêmes position, taille et réglages.
-- [ ] Débrancher l'écran du widget : il revient sur un écran visible.
-- [ ] Plusieurs écrans avec des échelles (DPI) différentes.
-- [ ] Chaque entrée du menu de la zone de notification.
-- [ ] `Ctrl+Alt+D` et `Ctrl+Alt+F`.
-- [ ] Lancement avec Windows activé puis désactivé.
-- [ ] « Recharger le widget ».
+- [ ] Dragging, lock, click-through.
+- [ ] Corner resizing, "Original size".
+- [ ] Hide when paused with its delay, back on resume.
+- [ ] Quit and relaunch: same position, size and settings.
+- [ ] Unplug the widget's monitor: it returns to a visible one.
+- [ ] Several monitors with different scaling (DPI).
+- [ ] Every notification area menu entry.
+- [ ] `Ctrl+Alt+D` and `Ctrl+Alt+F`.
+- [ ] Launch with Windows on, then off.
+- [ ] "Reload widget".
+
+## Updates
+
+- [ ] No newer release: "You're up to date."
+- [ ] Offline: "Update failed: ..." and the app keeps working.
+- [ ] Publish a newer release: "Check for updates" installs it and the restart
+      prompt appears.
+- [ ] "Restart now": one tray icon, shortcuts work, the System tab shows the new
+      version, `discify.exe.old` is gone.
+- [ ] "Next launch": nothing restarts; the System tab offers "Restart now"; the
+      next launch runs the new version.
+- [ ] Auto-check on: download and install happen silently at startup, then the
+      prompt appears. Off: nothing is fetched.
+- [ ] Launch with Windows still works after an update.
+
+## Installer
+
+- [ ] Fresh install: no UAC prompt, Start menu shortcut, "Launch Discify" works.
+- [ ] Install over a running copy, and over the former Tauri version.
+- [ ] Windows Settings > Apps shows Discify with the right version, also after a
+      self-update.
+- [ ] Uninstall (app running, with Launch with Windows on): files, shortcut and
+      startup entry gone, settings kept.
 
 ## Funky Mode
 
-- [ ] Néon et LED ; couleurs pochette, aléatoire, unie.
-- [ ] Intensité, vitesse, accent sur le 4e temps, stroboscope, lasers,
-      indicateur de tempo.
-- [ ] Réaction à une vraie musique ; retour au calme en pause et dans le silence.
-- [ ] Les clics traversent les overlays ; un overlay par écran.
-- [ ] Animations Windows coupées : ni mouvement ni flash.
+- [ ] Neon and LED; cover, random and solid colors.
+- [ ] Intensity, speed, 4th beat accent, strobe, lasers, tempo indicator.
+- [ ] Reacts to real music; calms down on pause and in silence.
+- [ ] Clicks pass through the overlays; one overlay per monitor.
+- [ ] Windows animations off: no motion, no flash.
 
-## Ressources
+## Resources
 
-- [ ] Mémoire et CPU en pause, en lecture, puis en Funky Mode (gestionnaire des
-      tâches) ; comparer à [TECHNICAL.md](TECHNICAL.md#performances).
+- [ ] Memory and CPU paused, playing, then in Funky Mode (Task Manager); compare
+      with [TECHNICAL.md](TECHNICAL.md#performance).

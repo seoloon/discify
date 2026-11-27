@@ -6,13 +6,13 @@ export struct SourceRow {
     name: string,
     letter: string,
     enabled: bool,
-    // « En lecture » / « Inactif » / « Non détecté » / « Ignorée »
+    // "Playing" / "Idle" / "Not detected" / "Ignored"
     status: string,
     playing: bool,
 }
 
 export global Prefs {
-    // Apparence
+    // Appearance
     in-out property <string> layout: "compact";
     in-out property <string> cover-shape: "square";
     in-out property <bool> glow;
@@ -39,12 +39,17 @@ export global Prefs {
     in-out property <bool> lasers;
     in-out property <string> funky-style: "neon";
     in-out property <bool> tempo;
-    // Comportement
+    // Behavior
     in-out property <bool> lock;
     in-out property <bool> click-through;
     in-out property <bool> resizable: true;
     in-out property <bool> hide-on-pause;
     in-out property <float> delay: 30; // s
+    // System
+    in-out property <string> version;
+    in-out property <string> update-status;
+    in-out property <bool> update-ready;
+    in-out property <bool> auto-update: true;
     in-out property <bool> autostart;
     // Sources
     in-out property <[SourceRow]> sources;

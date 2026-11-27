@@ -132,20 +132,20 @@ export component ApparenceSection {
         { id: "minimal", name: "Minimal", w: 88, h: 16, c: 10, r: 8, column: false, round: true },
         { id: "macos", name: "macOS", w: 88, h: 32, c: 26, r: 4, column: false, round: false },
         { id: "shell", name: "Shell", w: 88, h: 38, c: 0, r: 4, column: false, round: false },
-        { id: "discord", name: "Statut", w: 88, h: 36, c: 30, r: 4, column: false, round: false },
-        { id: "turntable", name: "Platine", w: 88, h: 46, c: 40, r: 5, column: false, round: true },
+        { id: "discord", name: "Status", w: 88, h: 36, c: 30, r: 4, column: false, round: false },
+        { id: "turntable", name: "Turntable", w: 88, h: 46, c: 40, r: 5, column: false, round: true },
         { id: "cassette", name: "Cassette", w: 88, h: 51, c: 0, r: 5, column: false, round: false },
-        { id: "ticket", name: "Billet", w: 88, h: 34, c: 0, r: 3, column: false, round: false },
+        { id: "ticket", name: "Ticket", w: 88, h: 34, c: 0, r: 3, column: false, round: false },
     ];
     VerticalLayout {
         spacing: 14px;
         SectionHeader {
-            title: "Apparence";
-            subtitle: "Tout s'applique en direct au widget.";
+            title: "Appearance";
+            subtitle: "Changes apply to the widget live.";
         }
 
         GroupLabel {
-            text: "PRESET DU LECTEUR";
+            text: "PLAYER PRESET";
         }
 
         // 4-column grid, gap 8.
@@ -170,7 +170,7 @@ export component ApparenceSection {
         if Prefs.layout == "turntable" || Prefs.layout == "cassette" || Prefs.layout == "ticket": VerticalLayout {
             spacing: 14px;
             GroupLabel {
-                text: "FINITION";
+                text: "FINISH";
                 height: self.preferred-height + 6px;
                 vertical-alignment: bottom;
             }
@@ -185,7 +185,7 @@ export component ApparenceSection {
         }
 
         GroupLabel {
-            text: "POCHETTE";
+            text: "COVER";
             // margin-top 6
             height: self.preferred-height + 6px;
             vertical-alignment: bottom;
@@ -193,10 +193,10 @@ export component ApparenceSection {
 
         Segmented {
             options: [
-                { value: "square", label: "Carrée" },
+                { value: "square", label: "Square" },
                 { value: "canvas", label: "Canvas" },
-                { value: "vinyl", label: "Vinyle" },
-                { value: "none", label: "Aucune" },
+                { value: "vinyl", label: "Vinyl" },
+                { value: "none", label: "None" },
             ];
             selected: Prefs.cover-shape;
             choose(v) => {
@@ -206,10 +206,10 @@ export component ApparenceSection {
 
         Group {
             SettingRow {
-                title: "Lueur";
-                description: "Ajoute une lueur autour de la pochette.";
+                title: "Glow";
+                description: "Adds a glow around the cover.";
                 Toggle {
-                    label: "Lueur";
+                    label: "Glow";
                     checked: Prefs.glow;
                     toggled(v) => {
                         Prefs.toggle("glow", v);
@@ -219,10 +219,10 @@ export component ApparenceSection {
 
             SettingRow {
                 divider: true;
-                title: "Fond flouté";
-                description: "Utilise une version floutée de la pochette en fond.";
+                title: "Blurred background";
+                description: "Uses a blurred copy of the cover as the background.";
                 Toggle {
-                    label: "Fond flouté";
+                    label: "Blurred background";
                     checked: Prefs.blur;
                     toggled(v) => {
                         Prefs.toggle("blur", v);
@@ -232,17 +232,17 @@ export component ApparenceSection {
         }
 
         GroupLabel {
-            text: "COULEURS";
+            text: "COLORS";
             height: self.preferred-height + 6px;
             vertical-alignment: bottom;
         }
 
         Group {
             SettingRow {
-                title: "Couleurs dynamiques";
-                description: "Extraites automatiquement de la pochette en cours.";
+                title: "Dynamic colors";
+                description: "Picked automatically from the current cover.";
                 Toggle {
-                    label: "Couleurs dynamiques";
+                    label: "Dynamic colors";
                     checked: Prefs.magic;
                     toggled(v) => {
                         Prefs.toggle("magic", v);
@@ -253,10 +253,10 @@ export component ApparenceSection {
             if Prefs.magic: SettingRow {
                 divider: true;
                 indent: true;
-                title: "Fond dynamique";
-                description: "Désactivé : fond neutre, seule l'accent suit la pochette.";
+                title: "Dynamic background";
+                description: "Off: neutral background, only the accent follows the cover.";
                 Toggle {
-                    label: "Fond dynamique";
+                    label: "Dynamic background";
                     checked: Prefs.dynamic-bg;
                     toggled(v) => {
                         Prefs.toggle("dynamic-bg", v);
@@ -267,10 +267,10 @@ export component ApparenceSection {
             SettingRow {
                 divider: true;
                 pad-y: 10px;
-                title: "Thème";
+                title: "Theme";
                 Segmented {
                     compact: true;
-                    options: [{ value: "dark", label: "Sombre" }, { value: "light", label: "Clair" }];
+                    options: [{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }];
                     selected: Prefs.theme;
                     choose(v) => {
                         Prefs.choose("theme", v);
@@ -281,8 +281,8 @@ export component ApparenceSection {
             SettingRow {
                 divider: true;
                 pad-y: 10px;
-                title: "Couleur d'accent";
-                description: "Utilisée quand la pochette ne donne rien.";
+                title: "Accent color";
+                description: "Used when the cover gives nothing.";
                 Swatches {
                     selected: Prefs.tint;
                     custom: Prefs.tint-color;
@@ -295,7 +295,7 @@ export component ApparenceSection {
 
             SliderRow {
                 divider: true;
-                label: "Opacité";
+                label: "Opacity";
                 minimum: 20;
                 maximum: 100;
                 step: 1;

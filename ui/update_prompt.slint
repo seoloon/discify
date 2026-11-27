@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Shown once an update is installed (src/update_prompt.rs).
+import { Tokens } from "theme.slint";
+import { ActionButton } from "components/controls.slint";
+
+export component UpdatePrompt inherits Window {
+    in property <string> version;
+    callback restart();
+    callback later();
+    title: "Discify — Update";
+    icon: @image-url("../assets/brand/png/app-icon-64.png");
+    width: 380px;
+    height: 148px;
+    background: Tokens.set-bg;
+    default-font-family: Tokens.font-ui;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 6px;
+        Text {
+            text: "Discify " + root.version + " is installed";
+            font-size: 15px;
+            font-weight: 700;
+            color: Tokens.set-fg;
+        }
+
+        Text {
+            text: "Restart now, or it starts at the next launch.";
+            font-size: 12px;
+            color: Tokens.set-fg2;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                ActionButton {
+                    text: "Next launch";
+                    clicked => {
+                        root.later();
+                    }
+                }
+            }
+
+            ActionButton {
+                primary: true;
+                text: "Restart now";
+                clicked => {
+                    root.restart();
+                }
+            }
+        }
+    }
+}

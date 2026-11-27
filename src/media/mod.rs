@@ -57,14 +57,14 @@ impl Default for Policy {
 /// Per-app state for the settings window (indexed like `Source::ALL`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SourceStatus {
-    /// « En lecture »
+    /// "Playing"
     Playing,
-    /// « Inactif »: has a session, not playing.
+    /// "Idle": has a session, not playing.
     Idle,
     /// « Non détecté »: no session.
     #[default]
     NotDetected,
-    /// « Ignorée »: disabled in the settings.
+    /// "Ignored": disabled in the settings.
     Ignored,
 }
 

@@ -225,7 +225,7 @@ fn hex_color(value: &str) -> Result<String> {
 
 fn clamped<T: PartialOrd + Copy + Into<f64>>(value: T, (lo, hi): (T, T)) -> Result<T> {
     if !value.into().is_finite() {
-        return Err(Error::Settings("Valeur numérique invalide".into()));
+        return Err(Error::Settings("invalid number".into()));
     }
     Ok(if value < lo { lo } else if value > hi { hi } else { value })
 }
@@ -390,6 +390,9 @@ pub struct WindowSettings {
     /// desktop before Spotify is even open.
     #[serde(default)]
     pub launch_with_session: bool,
+    /// Look for a new release at startup and install it silently.
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
 }
 
 fn default_resizable() -> bool {
@@ -418,6 +421,7 @@ impl Default for WindowSettings {
             hide_on_pause: false,
             hide_on_pause_delay_seconds: default_hide_on_pause_delay(),
             launch_with_session: false,
+            auto_check_updates: true,
         }
     }
 }
@@ -551,7 +555,7 @@ fn load_from_path(path: &Path) -> Result<Settings> {
             // A corrupted or unreadable settings file must never prevent the
             // app from starting — fall back to defaults, but preserve the
             // broken file for troubleshooting instead of silently losing it.
-            eprintln!("settings.json illisible ({e}), retour aux valeurs par défaut");
+            eprintln!("settings.json unreadable ({e}), using defaults");
             let _ = fs::rename(path, path.with_extension("json.invalid"));
             Ok(Settings::default())
         }
@@ -673,6 +677,7 @@ mod tests {
         assert!(!s.appearance.funky_mode_tempo_indicator);
         assert_eq!(s.appearance.player_layout, "boxy");
         assert_eq!(s.appearance.finish, "aluminium");
+        assert!(s.window.auto_check_updates, "on by default for existing files");
         let _ = fs::remove_file(&path);
     }
 

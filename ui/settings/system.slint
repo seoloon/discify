@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Section System: version and updates, startup.
+import { Prefs } from "prefs.slint";
+import { ActionButton, Group, SectionHeader, SettingRow, Toggle } from "../components/controls.slint";
+
+export component SystemSection {
+    VerticalLayout {
+        spacing: 14px;
+        SectionHeader {
+            title: "System";
+            subtitle: "Startup and updates.";
+        }
+
+        Group {
+            SettingRow {
+                title: "Discify " + Prefs.version;
+                description: Prefs.update-status;
+                ActionButton {
+                    primary: true;
+                    text: Prefs.update-ready ? "Restart now" : "Check for updates";
+                    clicked => {
+                        Prefs.action(Prefs.update-ready ? "restart" : "check-update");
+                    }
+                }
+            }
+
+            SettingRow {
+                divider: true;
+                title: "Auto-check on startup";
+                description: "New versions are installed silently.";
+                Toggle {
+                    label: "Auto-check on startup";
+                    checked: Prefs.auto-update;
+                    toggled(v) => {
+                        Prefs.toggle("auto-update", v);
+                    }
+                }
+            }
+        }
+
+        Group {
+            SettingRow {
+                title: "Launch with Windows";
+                description: "Starts quietly and appears as soon as music plays.";
+                Toggle {
+                    label: "Launch with Windows";
+                    checked: Prefs.autostart;
+                    toggled(v) => {
+                        Prefs.toggle("autostart", v);
+                    }
+                }
+            }
+        }
+    }
+}

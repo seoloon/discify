@@ -24,16 +24,16 @@ export component ComportementSection {
     VerticalLayout {
         spacing: 14px;
         SectionHeader {
-            title: "Comportement";
-            subtitle: "Comment le widget vit sur votre bureau.";
+            title: "Behavior";
+            subtitle: "How the widget lives on your desktop.";
         }
 
         Group {
             SettingRow {
-                title: "Verrouiller la position";
-                description: "Empêche de le déplacer accidentellement.";
+                title: "Lock position";
+                description: "Prevents moving it by accident.";
                 Toggle {
-                    label: "Verrouiller la position";
+                    label: "Lock position";
                     checked: Prefs.lock;
                     toggled(v) => {
                         Prefs.toggle("lock", v);
@@ -44,7 +44,7 @@ export component ComportementSection {
             SettingRow {
                 divider: true;
                 title: "Click-through";
-                description: "Les clics traversent le widget.";
+                description: "Clicks pass through the widget.";
                 Toggle {
                     label: "Click-through";
                     checked: Prefs.click-through;
@@ -59,23 +59,23 @@ export component ComportementSection {
                 padding-right: 16px;
                 padding-bottom: 12px;
                 Notice {
-                    text: "Pour le masquer ou l'afficher : Ctrl+Alt+D ou l'icône de la zone de notification.";
+                    text: "To hide or show it: Ctrl+Alt+D or the notification area icon.";
                 }
             }
 
             SettingRow {
                 divider: true;
-                title: "Redimensionnable";
-                description: "Par les coins, en gardant les proportions.";
+                title: "Resizable";
+                description: "From the corners, keeping proportions.";
                 ActionButton {
-                    text: "Taille d'origine";
+                    text: "Original size";
                     clicked => {
                         Prefs.action("reset-size");
                     }
                 }
 
                 Toggle {
-                    label: "Redimensionnable";
+                    label: "Resizable";
                     checked: Prefs.resizable;
                     toggled(v) => {
                         Prefs.toggle("resizable", v);
@@ -86,10 +86,10 @@ export component ComportementSection {
 
         Group {
             SettingRow {
-                title: "Masquer en pause";
-                description: "Le widget disparaît quand la musique s'arrête.";
+                title: "Hide when paused";
+                description: "The widget disappears when the music stops.";
                 Toggle {
-                    label: "Masquer en pause";
+                    label: "Hide when paused";
                     checked: Prefs.hide-on-pause;
                     toggled(v) => {
                         Prefs.toggle("hide-on-pause", v);
@@ -99,7 +99,7 @@ export component ComportementSection {
 
             if Prefs.hide-on-pause: SliderRow {
                 sub: true;
-                label: "Délai";
+                label: "Delay";
                 minimum: 0;
                 maximum: 300;
                 step: 5;
@@ -113,25 +113,12 @@ export component ComportementSection {
                     Prefs.slide-done();
                 }
             }
-
-            SettingRow {
-                divider: true;
-                title: "Lancer avec Windows";
-                description: "Démarre discrètement, s'affiche dès qu'une musique joue.";
-                Toggle {
-                    label: "Lancer avec Windows";
-                    checked: Prefs.autostart;
-                    toggled(v) => {
-                        Prefs.toggle("autostart", v);
-                    }
-                }
-            }
         }
 
         Group {
             SettingRow {
-                title: "Raccourci global";
-                description: "Afficher / masquer le widget.";
+                title: "Global shortcut";
+                description: "Show / hide the widget.";
                 Keys {
                     key: "D";
                 }
@@ -140,7 +127,7 @@ export component ComportementSection {
             SettingRow {
                 divider: true;
                 title: "Funky Mode";
-                description: "Activer / couper le Funky Mode.";
+                description: "Turn Funky Mode on / off.";
                 Keys {
                     key: "F";
                 }
