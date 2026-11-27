@@ -65,7 +65,7 @@ commit and push, then:
 ```powershell
 cargo test
 .\installer\build.ps1
-gh release create v0.4.0 target\release\Discify-setup.exe target\release\discify.exe --title v0.4.0 --generate-notes
+gh release create v1.1.0 target\release\Discify-setup.exe target\release\discify.exe --title v1.1.0 --generate-notes
 ```
 
 The tag must match the Cargo version. `Discify-setup.exe` is for first

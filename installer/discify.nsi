@@ -23,6 +23,7 @@ VIAddVersionKey "ProductName" "Discify"
 VIAddVersionKey "CompanyName" "Seoloon"
 VIAddVersionKey "FileDescription" "Discify setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 
 !define MUI_ICON "..\assets\brand\app-icon.ico"
